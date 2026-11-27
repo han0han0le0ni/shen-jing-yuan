@@ -14,6 +14,7 @@
 #include <string>
 #include <cmath>
 #include <algorithm>
+#include <utility>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -82,6 +83,17 @@ double rho_target = 0.0;   /* v20：H→H 目标谱半径，0=关闭（旧行为
     int    decode_ema = 0;
     /* v25（B2-startpose）：起始关节角扰动幅度（rad），默认 0 = 旧起点 (2,0) */
     double start_jitter = 0.0;
+
+    /* v26（B2-RSC/HER，2026-11-26 负责人指示，audit/b2_rsc_her_prereg_2026-11-26.md）
+     * 只改训练轮的目标分布与起点；eval 20 轮仍用官方采样/官方起点/冻结学习。
+     * rsc=0 且 her=0（默认）⇒ 训练协议逐位不变。 */
+    int    rsc            = 0;    /* 反向起点课程开关 */
+    int    rsc_anneal     = 240;  /* 退火训练轮数：s=1−ep/A，之后 s=0（官方起点） */
+    double rsc_offset     = 0.5;  /* 课程起点末端距目标的距离（m） */
+    double rsc_near_frac  = 0.5;  /* 训练目标中近原点目标的比例 */
+    int    her            = 0;    /* 目标级 HER 开关 */
+    double her_p          = 0.5;  /* 失败轮目标被重标记并复用的概率 */
+    int    her_buf        = 32;   /* HER 环形缓冲容量 */
 
     /* v18（B2-struct，2026-11-18 签字，audit/b2_struct_prereg_2026-11-18.md）
      * 0=关闭（默认，逐位不变） 1=活动依赖生长 2=随机生长（对照） 3=按索引补入度 */
@@ -153,6 +165,61 @@ static unsigned int h_rand;
 static inline double hu() {
     h_rand = h_rand * 1103515245 + 12345;
     return (double)((h_rand >> 16) & 0x7FFF) / 32767.0;
+}
+
+/* v26（B2-RSC/HER）：课程/HER 独立 RNG 流。官方目标采样仍每轮照常消耗 hu()，
+ * 因此 eval 20 轮的目标序列与 R0 完全一致；本流不污染 hu()/g_rand。 */
+static unsigned int c_rand = 1u;
+static inline double cu() {
+    c_rand = c_rand * 1664525u + 1013904223u;
+    return (double)((c_rand >> 8) & 0xFFFFFF) / 16777216.0;
+}
+
+/* 把工作空间点半径夹到 [lo, hi]（保持方向）。 */
+static void clamp_radius(double* px, double* py, double lo, double hi) {
+    double r = sqrt((*px)*(*px) + (*py)*(*py));
+    if (r < 1e-9) { *px = lo; *py = 0.0; return; }
+    double c = r;
+    if (c < lo) c = lo;
+    if (c > hi) c = hi;
+    if (c != r) { *px *= c / r; *py *= c / r; }
+}
+
+/* 两连杆逆运动学（肘部固定正折叠分支，θ2∈[0,0.9π]）。
+ * (2,0) 严格给出 (0,0)，与官方起点逐位相同。 */
+static void arm_ik(double px, double py, double* th1, double* th2) {
+    double r = sqrt(px*px + py*py);
+    if (r < 1e-9) { *th1 = 0.0; *th2 = 0.0; return; }
+    double num = r*r - (ARM_L1*ARM_L1 + ARM_L2*ARM_L2);
+    double den = 2.0 * ARM_L1 * ARM_L2;
+    double c2 = num / den;
+    if (c2 > 1.0) c2 = 1.0;
+    if (c2 < -1.0) c2 = -1.0;
+    double t2 = acos(c2);
+    double t1 = atan2(py, px) - atan2(ARM_L2*sin(t2), ARM_L1 + ARM_L2*cos(t2));
+    while (t1 >  M_PI) t1 -= 2.0*M_PI;
+    while (t1 < -M_PI) t1 += 2.0*M_PI;
+    *th1 = t1; *th2 = t2;
+}
+
+/* 反向起点课程：s=1 起点在目标附近，s=0 严格回到官方 (2,0)。
+ * 近原点目标时起点方向取"由原点指向目标"±60°，保证起点比目标更靠外、
+ * 要到达目标必须向内折叠。 */
+static void rsc_start_pose(double tx, double ty, double s, double d0,
+                           double* th1, double* th2) {
+    double r = sqrt(tx*tx + ty*ty);
+    double ang = cu() * 2.0 * M_PI;
+    if (r > 0.05) {
+        ang = atan2(ty, tx) + (cu() * 2.0 - 1.0) * (M_PI / 3.0);
+    }
+    double qx = tx + d0 * cos(ang);
+    double qy = ty + d0 * sin(ang);
+    clamp_radius(&qx, &qy, 0.33, 2.0);
+    double sx = ARM_L1 + ARM_L2;
+    double px = (1.0 - s) * sx + s * qx;
+    double py = (1.0 - s) * 0.0 + s * qy;
+    clamp_radius(&px, &py, 0.33, 2.0);
+    arm_ik(px, py, th1, th2);
 }
 
 /* 目标生成：target_mode 0=每轮随机换位置 1=固定 2=四目标循环
@@ -271,6 +338,13 @@ int main(int argc, char* argv[]) {
         else if (a == "--ih-fan")        next(cfg.ih_fan);
         else if (a == "--decode-ema")    next(cfg.decode_ema);
         else if (a == "--start-jitter")  nextf(cfg.start_jitter);
+        else if (a == "--rsc")           cfg.rsc = 1;
+        else if (a == "--rsc-anneal")    next(cfg.rsc_anneal);
+        else if (a == "--rsc-offset")    nextf(cfg.rsc_offset);
+        else if (a == "--rsc-near-frac") nextf(cfg.rsc_near_frac);
+        else if (a == "--her")           cfg.her = 1;
+        else if (a == "--her-p")         nextf(cfg.her_p);
+        else if (a == "--her-buf")       next(cfg.her_buf);
         else if (a == "--struct")        { if (i+1<argc) cfg.struct_mode = atoi(argv[++i]); }
         else if (a == "--struct-fmin")   { if (i+1<argc) cfg.struct_fmin = atoi(argv[++i]); }
         else if (a == "--struct-score")  { if (i+1<argc) cfg.struct_score = atoi(argv[++i]); }
@@ -393,6 +467,14 @@ int main(int argc, char* argv[]) {
         fprintf(stderr, "start_jitter must be in [0,1] rad\n");
         return 1;
     }
+    /* v26（B2-RSC/HER）：档位写死在预注册 §1；非法值直接拒绝，防事后调参。 */
+    if (cfg.rsc_anneal < 0 || cfg.rsc_offset < 0.05 || cfg.rsc_offset > 1.0 ||
+        cfg.rsc_near_frac < 0.0 || cfg.rsc_near_frac > 1.0 ||
+        cfg.her_p < 0.0 || cfg.her_p > 1.0 || cfg.her_buf < 1 || cfg.her_buf > 1024) {
+        fprintf(stderr, "rsc_anneal>=0, rsc_offset in [0.05,1], rsc_near_frac/her_p in [0,1], "
+                        "her_buf in [1,1024]\n");
+        return 1;
+    }
     if (cfg.speed_mode &&
         (cfg.step_cost < 0.0 || cfg.arrive_radius <= 0.0 ||
          cfg.arrive_bonus < 0.0 || cfg.speed_bonus < 0.0)) {
@@ -406,6 +488,7 @@ int main(int argc, char* argv[]) {
     }
     
     h_rand = cfg.seed + 777;
+    c_rand = cfg.seed ^ 0x9E3779B9u;   /* v26：课程/HER 独立流 */
     
     printf("=== Benchmark-2: 2-Joint Reaching ===\n");
     printf("Config: in=%d h=%d m1=%d m2=%d episodes=%d score_horizon=%d max_ticks/ep=%d seed=%u\n",
@@ -492,6 +575,12 @@ int main(int argc, char* argv[]) {
     net.hp.start_jitter = cfg.start_jitter;
     if (cfg.start_jitter > 0.0) {
         printf("v25 startpose: start_jitter=%.3f rad\n", cfg.start_jitter);
+    }
+    /* v26（B2-RSC/HER）：训练协议改写；eval 20 轮不受影响。 */
+    if (cfg.rsc || cfg.her) {
+        printf("v26 RSC/HER: rsc=%d anneal=%d offset=%.2f near_frac=%.2f | her=%d p=%.2f buf=%d\n",
+               cfg.rsc, cfg.rsc_anneal, cfg.rsc_offset, cfg.rsc_near_frac,
+               cfg.her, cfg.her_p, cfg.her_buf);
     }
     /* v18（B2-struct）：结构可塑开关（默认 0 ⇒ 旧路径逐位不变） */
     net.hp.struct_mode     = cfg.struct_mode;
@@ -693,6 +782,10 @@ int main(int argc, char* argv[]) {
                 cfg.ei_mode, cfg.ei_n, cfg.ei_w, cfg.ei_tau, cfg.ei_sigma);
         fprintf(mf, "  \"ih_fan\": %d, \"decode_ema\": %d, \"start_jitter\": %.4f,\n",
                 cfg.ih_fan, cfg.decode_ema, cfg.start_jitter);
+        fprintf(mf, "  \"rsc\": %d, \"rsc_anneal\": %d, \"rsc_offset\": %.4f, \"rsc_near_frac\": %.4f,\n",
+                cfg.rsc, cfg.rsc_anneal, cfg.rsc_offset, cfg.rsc_near_frac);
+        fprintf(mf, "  \"her\": %d, \"her_p\": %.4f, \"her_buf\": %d,\n",
+                cfg.her, cfg.her_p, cfg.her_buf);
         fprintf(mf, "  \"preset\": \"%s\", \"decode_mode\": %d, \"wta_k\": %d, \"reward_mode\": %d,\n",
                 cfg.preset.c_str(), cfg.decode_mode, cfg.wta_k, cfg.reward_mode);
         fprintf(mf, "  \"use_reward_baseline\": %d, \"tau_trace\": %.1f, \"trace_clamp\": %.2f,\n",
@@ -725,20 +818,73 @@ int main(int argc, char* argv[]) {
     /* v21（B2-ALIF Gate 0）：hidden+motor 每 tick 平均发放数累计（只写 meta/stdout，
      * 不改 CSV 列）。beta=0 时同样统计，供同口径对比。 */
     long long gate0_spk_sum = 0, gate0_tick_sum = 0;
+    /* v26（B2-RSC/HER）：训练轮目标/起点改写；eval 轮一律走官方路径。 */
+    std::vector<std::pair<double,double>> her_ring;
+    std::vector<double> start_th2_hist, start_d0_hist;
+    long long rsc_used = 0, her_used = 0;
+    FILE* cf = NULL;
+    if (cfg.rsc || cfg.her) {
+        std::string cp = cfg.out_csv + ".curric.jsonl";
+        cf = fopen(cp.c_str(), "w");
+        if (!cf) fprintf(stderr, "[WARN] cannot open %s (Gate0 sidecar)\n", cp.c_str());
+    }
     for (int ep = 0; ep < cfg.episodes; ep++) {
         double tx, ty;
-        gen_target(cfg, ep, &tx, &ty);
-        net2_set_target(&net, tx, ty);
+        gen_target(cfg, ep, &tx, &ty);   /* 照常消耗 hu()：eval 目标序列与 R0 一致 */
 
         /* v7：最后 eval_episodes 轮冻结学习（权重与迹不再更新），用于 g=0 能力评估。
          * 消融 --disable_reward 仍然全局生效。 */
         const bool is_eval = (cfg.eval_episodes > 0) &&
                              (ep >= cfg.episodes - cfg.eval_episodes);
         net.use_reward_modulation = (rom_base == 0 || is_eval) ? 0 : 1;
-        
+
+        /* v26：训练轮目标——HER 优先（重标记目标），否则按 rsc_near_frac 采近原点目标。 */
+        const char* src = "official";
+        double s = 0.0;
+        if (!is_eval) {
+            if (cfg.her && !her_ring.empty() && cu() < cfg.her_p) {
+                size_t k = (size_t)(cu() * (double)her_ring.size());
+                if (k >= her_ring.size()) k = her_ring.size() - 1;
+                tx = her_ring[k].first;
+                ty = her_ring[k].second;
+                src = "her";
+                her_used++;
+            } else if (cfg.rsc && cu() < cfg.rsc_near_frac) {
+                double rho = 0.35 + cu() * 0.65;
+                double phi = cu() * 2.0 * M_PI;
+                tx = rho * cos(phi);
+                ty = rho * sin(phi);
+                src = "rsc";
+            }
+        }
+        net2_set_target(&net, tx, ty);
+
         /* 重置关节到初始位置 + EMA 平滑状态（含角速度/奖励/最大伸展）
-         * v25：起点由 net2_apply_start 按 start_jitter 设置（jitter=0 时严格旧行为 (0,0)/(2,0)）。 */
-        net2_apply_start(&net);
+         * v25：默认 net2_apply_start 按 start_jitter 设置（jitter=0 严格旧行为 (0,0)/(2,0)）。
+         * v26：rsc 训练轮且 s>0 时用显式课程起点；eval 与 s=0 仍走官方起点。 */
+        if (!is_eval && cfg.rsc) {
+            s = (cfg.rsc_anneal > 0) ? 1.0 - (double)ep / (double)cfg.rsc_anneal : 0.0;
+            if (s < 0.0) s = 0.0;
+            if (s > 1.0) s = 1.0;
+        }
+        if (!is_eval && cfg.rsc && s > 0.0) {
+            double th1, th2;
+            rsc_start_pose(tx, ty, s, cfg.rsc_offset, &th1, &th2);
+            net2_set_start_pose(&net, th1, th2);
+            rsc_used++;
+        } else {
+            net2_apply_start(&net);
+        }
+        if (!is_eval && (cfg.rsc || cfg.her)) {
+            double d0 = sqrt((net.arm.end_x - tx)*(net.arm.end_x - tx) +
+                             (net.arm.end_y - ty)*(net.arm.end_y - ty));
+            start_th2_hist.push_back(net.arm.theta2);
+            start_d0_hist.push_back(d0);
+            if (cf) fprintf(cf, "{\"ep\":%d,\"src\":\"%s\",\"s\":%.4f,\"th1\":%.6f,\"th2\":%.6f,"
+                                "\"tx\":%.4f,\"ty\":%.4f,\"sx\":%.4f,\"sy\":%.4f}\n",
+                            ep, src, s, net.arm.theta1, net.arm.theta2, tx, ty,
+                            net.arm.end_x, net.arm.end_y);
+        }
         net.arm.omega1 = 0.0;
         net.arm.omega2 = 0.0;
         net.arm.max_reach = ARM_L1 + ARM_L2;
@@ -903,6 +1049,18 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         fflush(fp);  /* 进程被中断时也尽量保住已完成的 episode */
+
+        /* v26：HER——失败轮把实际到达点压入缓冲，下一训练轮按概率复用为目标。 */
+        if (cfg.her && !is_eval && !arrived) {
+            double ex = net.arm.end_x, ey = net.arm.end_y;
+            double rr = sqrt(ex*ex + ey*ey);
+            double sx = ARM_L1 + ARM_L2;
+            double dd = sqrt((ex - sx)*(ex - sx) + ey*ey);
+            if (rr >= 0.33 && rr <= 1.98 && dd >= 0.4) {
+                her_ring.push_back(std::make_pair(ex, ey));
+                if ((int)her_ring.size() > cfg.her_buf) her_ring.erase(her_ring.begin());
+            }
+        }
         
         printf("  Ep %2d | target=(%.2f,%.2f) | init=%.3f final=%.3f ratio=%.3f reward=%.3f"
                " | ticks=%d arrived=%d | th1=%.3f th2=%.3f\n",
@@ -945,6 +1103,45 @@ int main(int argc, char* argv[]) {
     fclose(fp);
     if (dh) fclose(dh);
     if (tc) fclose(tc);
+    if (cf) fclose(cf);
+    if (cfg.rsc || cfg.her) {
+        auto mean_first20 = [](const std::vector<double>& v) {
+            if (v.empty()) return 0.0;
+            size_t n = v.size() < 20 ? v.size() : 20;
+            double sum = 0.0;
+            for (size_t i = 0; i < n; i++) sum += v[i];
+            return sum / (double)n;
+        };
+        auto mean_last20 = [](const std::vector<double>& v) {
+            if (v.empty()) return 0.0;
+            size_t n = v.size() < 20 ? v.size() : 20;
+            double sum = 0.0;
+            for (size_t i = v.size() - n; i < v.size(); i++) sum += v[i];
+            return sum / (double)n;
+        };
+        double th2_first = mean_first20(start_th2_hist), th2_last = mean_last20(start_th2_hist);
+        double d0_first = mean_first20(start_d0_hist), d0_last = mean_last20(start_d0_hist);
+        printf("\n=== RSC/HER GATE 0 ===\n");
+        printf("  rsc=%d used=%lld | her=%d used=%lld buf=%d\n",
+               cfg.rsc, rsc_used, cfg.her, her_used, (int)her_ring.size());
+        printf("  start th2 mean: first20=%.4f last20=%.4f | start->target dist: first20=%.4f last20=%.4f\n",
+               th2_first, th2_last, d0_first, d0_last);
+        std::string cj = cfg.out_csv + ".curric.json";
+        FILE* js = fopen(cj.c_str(), "w");
+        if (js) {
+            fprintf(js, "{\n  \"rsc\": %d, \"rsc_anneal\": %d, \"rsc_offset\": %.4f, \"rsc_near_frac\": %.4f,\n",
+                    cfg.rsc, cfg.rsc_anneal, cfg.rsc_offset, cfg.rsc_near_frac);
+            fprintf(js, "  \"her\": %d, \"her_p\": %.4f, \"her_buf\": %d,\n",
+                    cfg.her, cfg.her_p, cfg.her_buf);
+            fprintf(js, "  \"rsc_used\": %lld, \"her_used\": %lld, \"her_buf_final\": %d,\n",
+                    rsc_used, her_used, (int)her_ring.size());
+            fprintf(js, "  \"start_th2_first20\": %.6f, \"start_th2_last20\": %.6f,\n", th2_first, th2_last);
+            fprintf(js, "  \"start_d0_first20\": %.6f, \"start_d0_last20\": %.6f,\n", d0_first, d0_last);
+            fprintf(js, "  \"train_episodes\": %d, \"seed\": %u\n}\n",
+                    cfg.episodes - (cfg.eval_episodes > 0 ? cfg.eval_episodes : 0), cfg.seed);
+            fclose(js);
+        }
+    }
     /* v16：训练结束导出权重（供 wdump_stats.py 统计 I→H / H→H / H→M / I→M 分布） */
     if (!cfg.save_weights.empty()) {
         if (net2_export_weights(&net, cfg.save_weights.c_str()) == 0)

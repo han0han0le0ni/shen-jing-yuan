@@ -1,5 +1,5 @@
 {
-    "built_at":  "2026-11-21T18:43:57",
+    "built_at":  "2026-11-26T21:18:21",
     "compiler":  "gcc.exe (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r4) 16.1.0",
     "macros":  "defaults from headers: ELIGIBILITY_TRACE_ENABLE=1, REWARD_MODULATION_ENABLE=1",
     "commands":  [
@@ -23,24 +23,24 @@
                     "brain\\benchmark1_sym.c":  "5811b09ddf98c013131f487c3d5ff167d3541d03ae6c672ea5c003c0bbee784e",
                     "brain\\benchmark1_ssp.c":  "2b48449c2bdd6d8467e448fad21ad4d70dcfa9d7364313d141c7f49356f24d35",
                     "brain\\benchmark1_psel.c":  "9eefa192e4a5d3ad234b6ebfb3d4799e1a35ff09f91c2a6bfcb43fa7ddb69818",
-                    "brain_b2\\benchmark2_core.c":  "006ac16e0805e27a2c0ede3bbae6c161ef453b9f299de7a3788de707bab9a5cd",
-                    "brain_b2\\benchmark2_core.h":  "5047d94d6e8906e13018c851cff3122c82e7967bc876c55bb2000d37f499b551",
+                    "brain_b2\\benchmark2_core.c":  "827c7083e2e441314f9bddbb74d2a948c2763a1537affd63801d27cb06c94def",
+                    "brain_b2\\benchmark2_core.h":  "b83d69eb557f214716918b289593ed404f86b28b101dac02b19ccc7f1c8db609",
                     "brain\\benchmark1_fwd.c":  "032bc93a4ab484fc0afe5c63a6bcc71a91fcc5bb7dc7913db4fb26f5ea7d7020",
                     "brain\\benchmark1_core.c":  "1f9413c0dce95c54aacc77ca723fd2e79a1ed1dd5dc716dea1c766668d048301",
-                    "host_b2\\benchmark2_host.cpp":  "7c5b34a325f48449238075a8d5fd6c8c4ab68ca808e470817272b5ae8dd64d07",
+                    "host_b2\\benchmark2_host.cpp":  "5f55f2db97ff748d39f463e6e19180dad2674a1e17951e6eef3dde882864cb5a",
                     "host\\benchmark1_host.cpp":  "c61e3120da39326b971b79272bf3d76931bdcdda1d5c0355f55463476ebc4983",
                     "brain\\benchmark1_t1.c":  "0fbef45ed33ab4773c6f1b9debc76788bdf0f1086d47e9d5c53ec044f0015f74"
                 },
     "artifacts":  {
-                      "b1_probe.dll":  "5665c054ed754a18d077e77d19fd5fa68a6ba464b231d3a4a7a296cf4f70c85d",
-                      "benchmark2.exe":  "210bd653d79566b61ba9434af2d030511eb65edb82cefe099ac07088831300bb",
-                      "b2_core.o":  "14f770da1854cb33a6bfcf890733a5fab0d1668cc5c935d409a3614f024958c1",
-                      "b1_psel.dll":  "cc657320e7f8049de09790e36e945880ed4320b12e1b0b1dfc148e83f8494345",
-                      "b1_ssp.dll":  "aabf2444153d406fbfc00d4a647f4636dbc4b256f2a596a6d4d99e6796542694",
-                      "benchmark1.exe":  "b74f2ce9b1fb707092f4842ded4bf666e58d8bbe2413a800d03b612f8de2fb81",
-                      "b1_t1.dll":  "fffadb4dd4a88b342614dfb076155647ce9dd9ee4bfd1877a12feda779b1ab69",
-                      "b1_fwd.dll":  "e4e49b2ddf510a04cbb24a9c9739b5140b0f03ded2484fa69d88b1d4e78536c8",
-                      "b1_sym.dll":  "20dbc310106fb860e3ff4ed864fc3dcb5680fea69edc21c204ab9d4067849304",
-                      "b2_core.dll":  "1304689e83e452fd9b4996cb4b68592afe01076f7fb9e44ba3bffd94fbb3537e"
+                      "b1_probe.dll":  "52446684c5f8619a4a9c8cd7f5b24229ee21aa61e7218d733e75e39aa697ccf9",
+                      "benchmark2.exe":  "18c1e1d1be7948ee7e059b3369162a0e961cf0b8d02ff9ded94349f2a24a187f",
+                      "b2_core.o":  "d204b47e44c2fb002cb449127ccc3ca36aafb17bce28c850cfc5bf8127d06382",
+                      "b1_psel.dll":  "e8c049244c4ca2875c17618a7fa4eae9d2b826022335635cb49f9794a3bfcb0d",
+                      "b1_ssp.dll":  "b303bd272691b99fd41425fe192734f2bdc553fab8c598b2e30a7ba8e023c7d9",
+                      "benchmark1.exe":  "c8224970091eb124064c566bcfd6d471a270fd19076f6dfe1a1de54d62351deb",
+                      "b1_t1.dll":  "e7be942e46d66a3253bc680891870872d434feb1c5730f80e0644a8b58fab3bf",
+                      "b1_fwd.dll":  "ef784bcfef2a5ec5a666f799b8a1643a4b4cfee749be740b08ddb64cb53598bd",
+                      "b1_sym.dll":  "3de7f1c62c0dbb39810906033a47d4aa4ace46fc5dde84ed07ca195496e15fae",
+                      "b2_core.dll":  "43c9b3d24e27b3bf33d219274a19b1c681f3379a6bb6c9743934378b37e09f01"
                   }
 }

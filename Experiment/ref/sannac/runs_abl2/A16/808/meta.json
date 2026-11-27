@@ -1,0 +1,19 @@
+{
+  "seed": 808,
+  "steps": 120000,
+  "reward_mode": "sparse",
+  "train_time_s": 4734.8,
+  "spike_rates": {
+    "lif1": 0.1995391845703125,
+    "lif2": 0.231414794921875
+  },
+  "policy": "SpikingSACPolicy",
+  "actor": "spiking",
+  "spiking_kwargs": {
+    "steps": 8,
+    "decay": 0.5,
+    "v_th": 1.0,
+    "alpha": 16.0
+  },
+  "critic": "MLP 256x256"
+}

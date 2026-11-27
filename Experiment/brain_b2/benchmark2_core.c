@@ -208,6 +208,17 @@ void net2_apply_start(NetworkState2* net) {
     arm_set_start(&net->arm, net->hp.start_jitter);
 }
 
+/* v26（B2-RSC，2026-11-26 负责人指示，audit/b2_rsc_her_prereg_2026-11-26.md）：
+ * 显式设置起始关节角（host 反向起点课程用）。只写关节角并按正运动学重算末端，
+ * 不消耗任何 RNG、不碰目标/权重/学习状态。默认协议不调用 ⇒ 旧行为逐位不变。 */
+void net2_set_start_pose(NetworkState2* net, double th1, double th2) {
+    if (!net) return;
+    net->arm.theta1 = th1;
+    net->arm.theta2 = th2;
+    net->arm.end_x = ARM_L1 * cos(th1) + ARM_L2 * cos(th1 + th2);
+    net->arm.end_y = ARM_L1 * sin(th1) + ARM_L2 * sin(th1 + th2);
+}
+
 /* ============================================================
  * 网络初始化
  * ============================================================ */

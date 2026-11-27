@@ -42,6 +42,10 @@ __pycache__/
 *.jpg
 *.json
 
+# 参考实现训练产物：权重不入库，指标 JSON 入库（不要求复现权重即可比对）
+Experiment/ref/**/model.zip
+!Experiment/ref/**/*.json
+
 # 构建备份目录（源码副本，不入库）
 Experiment/backup_*/
 

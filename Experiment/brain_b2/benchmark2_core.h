@@ -394,6 +394,10 @@ int  net2_init_ex(NetworkState2* net, int input_n, int hidden_n,
  * start_jitter=0 时写 (0,0)/(2,0)，与旧行为逐位一致。 */
 void net2_apply_start(NetworkState2* net);
 
+/* v26（B2-RSC）：显式设置起始关节角并按正运动学重算末端（host 反向起点课程用）。
+ * 不消耗 RNG、不碰目标/权重/学习状态；默认协议不调用 ⇒ 旧行为逐位不变。 */
+void net2_set_start_pose(NetworkState2* net, double th1, double th2);
+
 /* v20（B2-workpoint S2）：把 H→H 权重整体缩放到目标谱半径（幂迭代 + clamp 复算，≤3 轮）。
  * 返回 0 成功；rho_out 回填实测 ρ。只在 host 显式给 --rho-target>0 时调用。 */
 int net2_normalize_rho(NetworkState2* net, double target, double* rho_out);

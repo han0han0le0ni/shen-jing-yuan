@@ -1,0 +1,19 @@
+{
+  "seed": 808,
+  "steps": 360000,
+  "reward_mode": "sparse",
+  "train_time_s": 4169.1,
+  "spike_rates": {
+    "act1": 0.49472692608833313,
+    "act2": 0.8193007111549377
+  },
+  "policy": "MlpTanhSACPolicy",
+  "actor": "mlp",
+  "spiking_kwargs": {
+    "steps": 8,
+    "decay": 0.5,
+    "v_th": 1.0,
+    "alpha": 4.0
+  },
+  "critic": "MLP 256x256"
+}

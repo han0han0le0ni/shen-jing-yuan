@@ -1,0 +1,42 @@
+{
+  "seeds": 4,
+  "official_pass": 3,
+  "near_origin_hit": 7,
+  "near_origin_n": 120,
+  "near_origin_rate": 0.0583,
+  "verdict": "O2: task structurally hard (oracle also fails near-origin)",
+  "per_seed": [
+    {
+      "seed": 303,
+      "official_medR": 0.1987,
+      "official_medD": 0.3974,
+      "official_arrived": 2,
+      "near_arrived": 2,
+      "near_n": 30
+    },
+    {
+      "seed": 404,
+      "official_medR": 0.1518,
+      "official_medD": 0.3037,
+      "official_arrived": 0,
+      "near_arrived": 5,
+      "near_n": 30
+    },
+    {
+      "seed": 707,
+      "official_medR": 0.1787,
+      "official_medD": 0.3574,
+      "official_arrived": 4,
+      "near_arrived": 0,
+      "near_n": 30
+    },
+    {
+      "seed": 808,
+      "official_medR": 0.2555,
+      "official_medD": 0.5109,
+      "official_arrived": 0,
+      "near_arrived": 0,
+      "near_n": 30
+    }
+  ]
+}
