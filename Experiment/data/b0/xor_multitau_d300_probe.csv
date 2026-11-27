@@ -1,0 +1,4 @@
+mode,seed,delay,acc,pred,loss,rate_08,rate_095,rate_099
+single,303,300,0.5,0000,nan,nan,nan,nan
+single,304,300,0.75,0010,0.5952,0.1562,0.1531,0.1594
+single,305,300,0.5,0000,0.6931,0.1531,0.1453,0.1625
