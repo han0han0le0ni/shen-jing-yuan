@@ -1,0 +1,165 @@
+{"seq": 0, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 100, "val_acc": 0.1}
+{"seq": 1, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 200, "val_acc": 0.1}
+{"seq": 2, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 300, "val_acc": 0.1}
+{"seq": 3, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 400, "val_acc": 0.1}
+{"seq": 4, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 500, "val_acc": 0.1}
+{"seq": 5, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 600, "val_acc": 0.1}
+{"seq": 6, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 700, "val_acc": 0.1}
+{"seq": 7, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 800, "val_acc": 0.1}
+{"seq": 8, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 900, "val_acc": 0.1}
+{"seq": 9, "seed": 601, "arm": "A_frozen", "kind": "curve", "round": 1000, "val_acc": 0.1}
+{"seq": 10, "seed": 601, "arm": "A_frozen", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.1, "after": 0.1, "ece_before": 0.0, "ece_after": 0.0}
+{"seq": 11, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 100, "val_acc": 0.42}
+{"seq": 12, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 200, "val_acc": 0.65}
+{"seq": 13, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 300, "val_acc": 0.91}
+{"seq": 14, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 400, "val_acc": 0.95}
+{"seq": 15, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 500, "val_acc": 0.94}
+{"seq": 16, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 600, "val_acc": 0.96}
+{"seq": 17, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 700, "val_acc": 0.95}
+{"seq": 18, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 800, "val_acc": 0.98}
+{"seq": 19, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 900, "val_acc": 1.0}
+{"seq": 20, "seed": 601, "arm": "B_learn", "kind": "curve", "round": 1000, "val_acc": 0.99}
+{"seq": 21, "seed": 601, "arm": "B_learn", "kind": "final", "rounds": 1000, "temp": 1.0, "before": 0.98, "after": 0.98, "ece_before": 0.0209, "ece_after": 0.0209}
+{"seq": 22, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 100, "val_acc": 0.42}
+{"seq": 23, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 200, "val_acc": 0.65}
+{"seq": 24, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 300, "val_acc": 0.91}
+{"seq": 25, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 400, "val_acc": 0.95}
+{"seq": 26, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 500, "val_acc": 0.94}
+{"seq": 27, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 600, "val_acc": 0.96}
+{"seq": 28, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 700, "val_acc": 0.95}
+{"seq": 29, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 800, "val_acc": 0.98}
+{"seq": 30, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 900, "val_acc": 1.0}
+{"seq": 31, "seed": 601, "arm": "C_sleep", "kind": "curve", "round": 1000, "val_acc": 0.99}
+{"seq": 32, "seed": 601, "arm": "C_sleep", "kind": "final", "rounds": 1000, "temp": 1.0, "before": 0.98, "after": 1.0, "ece_before": 0.0209, "ece_after": 0.0}
+{"seq": 33, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 100, "val_acc": 0.1}
+{"seq": 34, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 200, "val_acc": 0.1}
+{"seq": 35, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 300, "val_acc": 0.1}
+{"seq": 36, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 400, "val_acc": 0.1}
+{"seq": 37, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 500, "val_acc": 0.1}
+{"seq": 38, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 600, "val_acc": 0.1}
+{"seq": 39, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 700, "val_acc": 0.1}
+{"seq": 40, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 800, "val_acc": 0.1}
+{"seq": 41, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 900, "val_acc": 0.1}
+{"seq": 42, "seed": 602, "arm": "A_frozen", "kind": "curve", "round": 1000, "val_acc": 0.1}
+{"seq": 43, "seed": 602, "arm": "A_frozen", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.1, "after": 0.1, "ece_before": 0.0, "ece_after": 0.0}
+{"seq": 44, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 100, "val_acc": 0.51}
+{"seq": 45, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 200, "val_acc": 0.78}
+{"seq": 46, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 300, "val_acc": 0.86}
+{"seq": 47, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 400, "val_acc": 0.94}
+{"seq": 48, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 500, "val_acc": 0.96}
+{"seq": 49, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 600, "val_acc": 0.97}
+{"seq": 50, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 700, "val_acc": 0.96}
+{"seq": 51, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 800, "val_acc": 1.0}
+{"seq": 52, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 900, "val_acc": 0.98}
+{"seq": 53, "seed": 602, "arm": "B_learn", "kind": "curve", "round": 1000, "val_acc": 1.0}
+{"seq": 54, "seed": 602, "arm": "B_learn", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 1.0, "after": 1.0, "ece_before": 0.0066, "ece_after": 0.0066}
+{"seq": 55, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 100, "val_acc": 0.51}
+{"seq": 56, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 200, "val_acc": 0.78}
+{"seq": 57, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 300, "val_acc": 0.86}
+{"seq": 58, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 400, "val_acc": 0.94}
+{"seq": 59, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 500, "val_acc": 0.96}
+{"seq": 60, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 600, "val_acc": 0.97}
+{"seq": 61, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 700, "val_acc": 0.96}
+{"seq": 62, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 800, "val_acc": 1.0}
+{"seq": 63, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 900, "val_acc": 0.98}
+{"seq": 64, "seed": 602, "arm": "C_sleep", "kind": "curve", "round": 1000, "val_acc": 1.0}
+{"seq": 65, "seed": 602, "arm": "C_sleep", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 1.0, "after": 1.0, "ece_before": 0.0066, "ece_after": 0.0}
+{"seq": 66, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 100, "val_acc": 0.1}
+{"seq": 67, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 200, "val_acc": 0.1}
+{"seq": 68, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 300, "val_acc": 0.1}
+{"seq": 69, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 400, "val_acc": 0.1}
+{"seq": 70, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 500, "val_acc": 0.1}
+{"seq": 71, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 600, "val_acc": 0.1}
+{"seq": 72, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 700, "val_acc": 0.1}
+{"seq": 73, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 800, "val_acc": 0.1}
+{"seq": 74, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 900, "val_acc": 0.1}
+{"seq": 75, "seed": 603, "arm": "A_frozen", "kind": "curve", "round": 1000, "val_acc": 0.1}
+{"seq": 76, "seed": 603, "arm": "A_frozen", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.1, "after": 0.1, "ece_before": 0.0, "ece_after": 0.0}
+{"seq": 77, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 100, "val_acc": 0.47}
+{"seq": 78, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 200, "val_acc": 0.63}
+{"seq": 79, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 300, "val_acc": 0.82}
+{"seq": 80, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 400, "val_acc": 0.8}
+{"seq": 81, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 500, "val_acc": 0.91}
+{"seq": 82, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 600, "val_acc": 1.0}
+{"seq": 83, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 700, "val_acc": 0.99}
+{"seq": 84, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 800, "val_acc": 0.99}
+{"seq": 85, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 900, "val_acc": 0.98}
+{"seq": 86, "seed": 603, "arm": "B_learn", "kind": "curve", "round": 1000, "val_acc": 1.0}
+{"seq": 87, "seed": 603, "arm": "B_learn", "kind": "final", "rounds": 1000, "temp": 8.0, "before": 0.99, "after": 0.99, "ece_before": 0.0075, "ece_after": 0.0075}
+{"seq": 88, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 100, "val_acc": 0.47}
+{"seq": 89, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 200, "val_acc": 0.63}
+{"seq": 90, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 300, "val_acc": 0.82}
+{"seq": 91, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 400, "val_acc": 0.8}
+{"seq": 92, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 500, "val_acc": 0.91}
+{"seq": 93, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 600, "val_acc": 1.0}
+{"seq": 94, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 700, "val_acc": 0.99}
+{"seq": 95, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 800, "val_acc": 0.99}
+{"seq": 96, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 900, "val_acc": 0.98}
+{"seq": 97, "seed": 603, "arm": "C_sleep", "kind": "curve", "round": 1000, "val_acc": 1.0}
+{"seq": 98, "seed": 603, "arm": "C_sleep", "kind": "final", "rounds": 1000, "temp": 8.0, "before": 0.99, "after": 1.0, "ece_before": 0.0075, "ece_after": 0.0}
+{"seq": 99, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 100, "val_acc": 0.1}
+{"seq": 100, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 200, "val_acc": 0.1}
+{"seq": 101, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 300, "val_acc": 0.1}
+{"seq": 102, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 400, "val_acc": 0.1}
+{"seq": 103, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 500, "val_acc": 0.1}
+{"seq": 104, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 600, "val_acc": 0.1}
+{"seq": 105, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 700, "val_acc": 0.1}
+{"seq": 106, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 800, "val_acc": 0.1}
+{"seq": 107, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 900, "val_acc": 0.1}
+{"seq": 108, "seed": 604, "arm": "A_frozen", "kind": "curve", "round": 1000, "val_acc": 0.1}
+{"seq": 109, "seed": 604, "arm": "A_frozen", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.1, "after": 0.1, "ece_before": 0.0, "ece_after": 0.0}
+{"seq": 110, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 100, "val_acc": 0.56}
+{"seq": 111, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 200, "val_acc": 0.74}
+{"seq": 112, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 300, "val_acc": 0.91}
+{"seq": 113, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 400, "val_acc": 0.89}
+{"seq": 114, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 500, "val_acc": 0.9}
+{"seq": 115, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 600, "val_acc": 0.98}
+{"seq": 116, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 700, "val_acc": 0.99}
+{"seq": 117, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 800, "val_acc": 0.98}
+{"seq": 118, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 900, "val_acc": 1.0}
+{"seq": 119, "seed": 604, "arm": "B_learn", "kind": "curve", "round": 1000, "val_acc": 0.98}
+{"seq": 120, "seed": 604, "arm": "B_learn", "kind": "final", "rounds": 1000, "temp": 8.0, "before": 0.985, "after": 0.985, "ece_before": 0.015, "ece_after": 0.015}
+{"seq": 121, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 100, "val_acc": 0.56}
+{"seq": 122, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 200, "val_acc": 0.74}
+{"seq": 123, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 300, "val_acc": 0.91}
+{"seq": 124, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 400, "val_acc": 0.89}
+{"seq": 125, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 500, "val_acc": 0.9}
+{"seq": 126, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 600, "val_acc": 0.98}
+{"seq": 127, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 700, "val_acc": 0.99}
+{"seq": 128, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 800, "val_acc": 0.98}
+{"seq": 129, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 900, "val_acc": 1.0}
+{"seq": 130, "seed": 604, "arm": "C_sleep", "kind": "curve", "round": 1000, "val_acc": 0.98}
+{"seq": 131, "seed": 604, "arm": "C_sleep", "kind": "final", "rounds": 1000, "temp": 8.0, "before": 0.985, "after": 1.0, "ece_before": 0.015, "ece_after": 0.0}
+{"seq": 132, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 100, "val_acc": 0.1}
+{"seq": 133, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 200, "val_acc": 0.1}
+{"seq": 134, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 300, "val_acc": 0.1}
+{"seq": 135, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 400, "val_acc": 0.1}
+{"seq": 136, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 500, "val_acc": 0.1}
+{"seq": 137, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 600, "val_acc": 0.1}
+{"seq": 138, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 700, "val_acc": 0.1}
+{"seq": 139, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 800, "val_acc": 0.1}
+{"seq": 140, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 900, "val_acc": 0.1}
+{"seq": 141, "seed": 605, "arm": "A_frozen", "kind": "curve", "round": 1000, "val_acc": 0.1}
+{"seq": 142, "seed": 605, "arm": "A_frozen", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.1, "after": 0.1, "ece_before": 0.0, "ece_after": 0.0}
+{"seq": 143, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 100, "val_acc": 0.53}
+{"seq": 144, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 200, "val_acc": 0.71}
+{"seq": 145, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 300, "val_acc": 0.82}
+{"seq": 146, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 400, "val_acc": 0.9}
+{"seq": 147, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 500, "val_acc": 0.87}
+{"seq": 148, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 600, "val_acc": 0.97}
+{"seq": 149, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 700, "val_acc": 0.97}
+{"seq": 150, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 800, "val_acc": 0.99}
+{"seq": 151, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 900, "val_acc": 1.0}
+{"seq": 152, "seed": 605, "arm": "B_learn", "kind": "curve", "round": 1000, "val_acc": 1.0}
+{"seq": 153, "seed": 605, "arm": "B_learn", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.99, "after": 0.99, "ece_before": 0.0065, "ece_after": 0.0065}
+{"seq": 154, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 100, "val_acc": 0.53}
+{"seq": 155, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 200, "val_acc": 0.71}
+{"seq": 156, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 300, "val_acc": 0.82}
+{"seq": 157, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 400, "val_acc": 0.9}
+{"seq": 158, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 500, "val_acc": 0.87}
+{"seq": 159, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 600, "val_acc": 0.97}
+{"seq": 160, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 700, "val_acc": 0.97}
+{"seq": 161, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 800, "val_acc": 0.99}
+{"seq": 162, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 900, "val_acc": 1.0}
+{"seq": 163, "seed": 605, "arm": "C_sleep", "kind": "curve", "round": 1000, "val_acc": 1.0}
+{"seq": 164, "seed": 605, "arm": "C_sleep", "kind": "final", "rounds": 1000, "temp": 0.5, "before": 0.99, "after": 1.0, "ece_before": 0.0065, "ece_after": 0.0}

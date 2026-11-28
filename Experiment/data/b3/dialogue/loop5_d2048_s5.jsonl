@@ -1,0 +1,65 @@
+{"seq": 0, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 250, "val_acc": 0.22}
+{"seq": 1, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 500, "val_acc": 0.22}
+{"seq": 2, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 750, "val_acc": 0.4}
+{"seq": 3, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1000, "val_acc": 0.43}
+{"seq": 4, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1250, "val_acc": 0.52}
+{"seq": 5, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1500, "val_acc": 0.46}
+{"seq": 6, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1750, "val_acc": 0.46}
+{"seq": 7, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2000, "val_acc": 0.58}
+{"seq": 8, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2250, "val_acc": 0.63}
+{"seq": 9, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2500, "val_acc": 0.59}
+{"seq": 10, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2750, "val_acc": 0.7}
+{"seq": 11, "seed": 1001, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 3000, "val_acc": 0.72}
+{"seq": 12, "seed": 1001, "arm": "B_learn", "kind": "final", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "temp": 16.0, "before": 0.725, "after": 0.725, "ece_before": 0.0826, "ece_after": 0.0826}
+{"seq": 13, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 250, "val_acc": 0.16}
+{"seq": 14, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 500, "val_acc": 0.32}
+{"seq": 15, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 750, "val_acc": 0.37}
+{"seq": 16, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1000, "val_acc": 0.46}
+{"seq": 17, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1250, "val_acc": 0.45}
+{"seq": 18, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1500, "val_acc": 0.51}
+{"seq": 19, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1750, "val_acc": 0.58}
+{"seq": 20, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2000, "val_acc": 0.56}
+{"seq": 21, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2250, "val_acc": 0.59}
+{"seq": 22, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2500, "val_acc": 0.59}
+{"seq": 23, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2750, "val_acc": 0.68}
+{"seq": 24, "seed": 1002, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 3000, "val_acc": 0.7}
+{"seq": 25, "seed": 1002, "arm": "B_learn", "kind": "final", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "temp": 8.0, "before": 0.72, "after": 0.72, "ece_before": 0.1026, "ece_after": 0.1026}
+{"seq": 26, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 250, "val_acc": 0.2}
+{"seq": 27, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 500, "val_acc": 0.29}
+{"seq": 28, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 750, "val_acc": 0.4}
+{"seq": 29, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1000, "val_acc": 0.47}
+{"seq": 30, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1250, "val_acc": 0.43}
+{"seq": 31, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1500, "val_acc": 0.57}
+{"seq": 32, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1750, "val_acc": 0.49}
+{"seq": 33, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2000, "val_acc": 0.58}
+{"seq": 34, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2250, "val_acc": 0.63}
+{"seq": 35, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2500, "val_acc": 0.7}
+{"seq": 36, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2750, "val_acc": 0.7}
+{"seq": 37, "seed": 1003, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 3000, "val_acc": 0.78}
+{"seq": 38, "seed": 1003, "arm": "B_learn", "kind": "final", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "temp": 16.0, "before": 0.76, "after": 0.76, "ece_before": 0.0726, "ece_after": 0.0726}
+{"seq": 39, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 250, "val_acc": 0.25}
+{"seq": 40, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 500, "val_acc": 0.32}
+{"seq": 41, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 750, "val_acc": 0.24}
+{"seq": 42, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1000, "val_acc": 0.39}
+{"seq": 43, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1250, "val_acc": 0.35}
+{"seq": 44, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1500, "val_acc": 0.55}
+{"seq": 45, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1750, "val_acc": 0.57}
+{"seq": 46, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2000, "val_acc": 0.46}
+{"seq": 47, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2250, "val_acc": 0.63}
+{"seq": 48, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2500, "val_acc": 0.61}
+{"seq": 49, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2750, "val_acc": 0.63}
+{"seq": 50, "seed": 1004, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 3000, "val_acc": 0.73}
+{"seq": 51, "seed": 1004, "arm": "B_learn", "kind": "final", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "temp": 16.0, "before": 0.71, "after": 0.71, "ece_before": 0.0774, "ece_after": 0.0774}
+{"seq": 52, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 250, "val_acc": 0.17}
+{"seq": 53, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 500, "val_acc": 0.27}
+{"seq": 54, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 750, "val_acc": 0.4}
+{"seq": 55, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1000, "val_acc": 0.29}
+{"seq": 56, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1250, "val_acc": 0.41}
+{"seq": 57, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1500, "val_acc": 0.51}
+{"seq": 58, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 1750, "val_acc": 0.51}
+{"seq": 59, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2000, "val_acc": 0.59}
+{"seq": 60, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2250, "val_acc": 0.72}
+{"seq": 61, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2500, "val_acc": 0.64}
+{"seq": 62, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 2750, "val_acc": 0.59}
+{"seq": 63, "seed": 1005, "arm": "B_learn", "kind": "curve", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "round": 3000, "val_acc": 0.63}
+{"seq": 64, "seed": 1005, "arm": "B_learn", "kind": "final", "readout": "norm", "dim": 2048, "k": 32, "n_utt": 200, "n_pairs": 600, "rounds": 3000, "temp": 8.0, "before": 0.675, "after": 0.675, "ece_before": 0.1125, "ece_after": 0.1125}

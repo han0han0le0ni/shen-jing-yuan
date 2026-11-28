@@ -1,0 +1,45 @@
+{"seq": 0, "seed": 2001, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.11}
+{"seq": 1, "seed": 2001, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.07}
+{"seq": 2, "seed": 2001, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.1}
+{"seq": 3, "seed": 2001, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.05}
+{"seq": 4, "seed": 2001, "arm": "A_frozen", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.061, "temp": 0.5, "temp_after": 0.5, "writes": 0, "writes_round": [], "replay_rounds": 6, "before": 0.12, "after": 0.12, "ece_before": 0.0192, "ece_after": 0.0192, "clean_acc_before": 0.1033, "clean_acc_after": 0.1033}
+{"seq": 5, "seed": 2001, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.25}
+{"seq": 6, "seed": 2001, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.24}
+{"seq": 7, "seed": 2001, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.38}
+{"seq": 8, "seed": 2001, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.41}
+{"seq": 9, "seed": 2001, "arm": "B_stdp", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.061, "temp": 64.0, "temp_after": 64.0, "writes": 1000, "writes_round": [], "replay_rounds": 6, "before": 0.43, "after": 0.43, "ece_before": 0.1465, "ece_after": 0.1465, "clean_acc_before": 0.4533, "clean_acc_after": 0.4533}
+{"seq": 10, "seed": 2001, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.3}
+{"seq": 11, "seed": 2001, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.41}
+{"seq": 12, "seed": 2001, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.52}
+{"seq": 13, "seed": 2001, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.59}
+{"seq": 14, "seed": 2001, "arm": "E_error", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.061, "temp": 64.0, "temp_after": 256.0, "writes": 809, "writes_round": [108, 23, 5, 2, 0, 0], "replay_rounds": 6, "before": 0.61, "after": 0.925, "ece_before": 0.1004, "ece_after": 0.0432, "clean_acc_before": 0.6867, "clean_acc_after": 1.0}
+{"seq": 15, "seed": 2002, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.07}
+{"seq": 16, "seed": 2002, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.08}
+{"seq": 17, "seed": 2002, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.11}
+{"seq": 18, "seed": 2002, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.06}
+{"seq": 19, "seed": 2002, "arm": "A_frozen", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.0614, "temp": 0.5, "temp_after": 0.5, "writes": 0, "writes_round": [], "replay_rounds": 6, "before": 0.12, "after": 0.12, "ece_before": 0.0192, "ece_after": 0.0192, "clean_acc_before": 0.08, "clean_acc_after": 0.08}
+{"seq": 20, "seed": 2002, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.24}
+{"seq": 21, "seed": 2002, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.34}
+{"seq": 22, "seed": 2002, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.45}
+{"seq": 23, "seed": 2002, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.38}
+{"seq": 24, "seed": 2002, "arm": "B_stdp", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.0614, "temp": 32.0, "temp_after": 32.0, "writes": 1000, "writes_round": [], "replay_rounds": 6, "before": 0.4, "after": 0.4, "ece_before": 0.0835, "ece_after": 0.0835, "clean_acc_before": 0.3733, "clean_acc_after": 0.3733}
+{"seq": 25, "seed": 2002, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.33}
+{"seq": 26, "seed": 2002, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.39}
+{"seq": 27, "seed": 2002, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.54}
+{"seq": 28, "seed": 2002, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.6}
+{"seq": 29, "seed": 2002, "arm": "E_error", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.0614, "temp": 64.0, "temp_after": 256.0, "writes": 830, "writes_round": [116, 20, 2, 1, 0, 0], "replay_rounds": 6, "before": 0.62, "after": 0.94, "ece_before": 0.0821, "ece_after": 0.0236, "clean_acc_before": 0.66, "clean_acc_after": 1.0}
+{"seq": 30, "seed": 2003, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.09}
+{"seq": 31, "seed": 2003, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.09}
+{"seq": 32, "seed": 2003, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.09}
+{"seq": 33, "seed": 2003, "arm": "A_frozen", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.13}
+{"seq": 34, "seed": 2003, "arm": "A_frozen", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.0613, "temp": 0.5, "temp_after": 0.5, "writes": 0, "writes_round": [], "replay_rounds": 6, "before": 0.105, "after": 0.105, "ece_before": 0.0042, "ece_after": 0.0042, "clean_acc_before": 0.0967, "clean_acc_after": 0.0967}
+{"seq": 35, "seed": 2003, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.37}
+{"seq": 36, "seed": 2003, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.32}
+{"seq": 37, "seed": 2003, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.42}
+{"seq": 38, "seed": 2003, "arm": "B_stdp", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.47}
+{"seq": 39, "seed": 2003, "arm": "B_stdp", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.0613, "temp": 64.0, "temp_after": 64.0, "writes": 1000, "writes_round": [], "replay_rounds": 6, "before": 0.47, "after": 0.47, "ece_before": 0.1028, "ece_after": 0.1028, "clean_acc_before": 0.5, "clean_acc_after": 0.5}
+{"seq": 40, "seed": 2003, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 250, "val_acc": 0.24}
+{"seq": 41, "seed": 2003, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 500, "val_acc": 0.47}
+{"seq": 42, "seed": 2003, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 750, "val_acc": 0.58}
+{"seq": 43, "seed": 2003, "arm": "E_error", "kind": "curve", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "round": 1000, "val_acc": 0.59}
+{"seq": 44, "seed": 2003, "arm": "E_error", "kind": "final", "n_utt": 100, "n_pairs": 300, "rounds": 1000, "neurons": 25610, "synapses": 4342784, "mean_rate_top": 0.0613, "temp": 128.0, "temp_after": 256.0, "writes": 860, "writes_round": [109, 32, 22, 0, 0, 0], "replay_rounds": 6, "before": 0.68, "after": 0.93, "ece_before": 0.0881, "ece_after": 0.0342, "clean_acc_before": 0.72, "clean_acc_after": 1.0}
