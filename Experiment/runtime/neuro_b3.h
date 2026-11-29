@@ -1,0 +1,65 @@
+/* M7.1：B3「记忆槽 + 睡眠重放 + idf 读出」C 化运行体。
+ *
+ * 约定（见 audit/m7_1_prereg_2026-11-29.md）：
+ *   - format_version=1，只用既有块 2/3/6/7/9；
+ *   - seed 相同不等于逐位复现（C 用 SplitMix64 四流，Python 用 MT19937）；
+ *   - 编码器连接与 theta 由头部四流 + 固定抽取顺序重建，重建时逐条校验块 3；
+ *   - W_out 的权威副本在内存，落盘时同步到块 3（E→out  synapse.w）与块 7 类行。
+ */
+#ifndef NEURO_B3_RUN_H
+#define NEURO_B3_RUN_H
+
+#include <stdint.h>
+
+/* M7.2 C ABI v1：NeuroB3 保持不透明；本头只冻结编排入口与读数。
+ * 下列常量是冻结配置的公共镜像，neuro_b3.c 用 _Static_assert 对齐。 */
+#define NEURO_B3_ABI_VERSION 1u
+#define NEURO_B3_D_IN        16384u
+#define NEURO_B3_E_NEU       8192u
+#define NEURO_B3_N_PAIRS     1002u
+#define NEURO_B3_T_STEPS     40u
+#define NEURO_B3_K_WTA       410u
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    uint32_t abi_version;     /* M7.2：恒为 NEURO_B3_ABI_VERSION */
+    uint32_t stage;
+    uint32_t n_pairs;
+    uint64_t seed_label;      /* 仅用于报告，不参与计算 */
+
+    double before, after;
+    double ece_before, ece_after;
+    float  temp_before, temp_after;
+    double clean_before, clean_after, clean_inter, noisy_inter;
+
+    uint32_t writes_online, writes_sleep, writes_refresh, writes_total;
+    uint32_t writes_round[16];
+
+    double mean_rate_top;     /* sum(a) / (n_pairs * 410)，与 Python 同口径 */
+    double active_units;      /* 平均每个干净码 >0 的单元数 */
+
+    uint32_t crc_weight, crc_slots, crc_decoder;
+    uint64_t container_bytes;
+} NeuroB3Metrics;
+
+/* 构建新容器：只写块 2/3/6/7/9，块 3 按 pre 分组（CSR 友好）。 */
+int neuro_b3_build_container(const char *path, uint64_t master_seed);
+
+/* 在已构建容器上跑完整流水线；online_only=1 时只做在线 + 记忆槽 + 检查点。 */
+int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
+                 NeuroB3Metrics *m);
+
+/* 从 stage=online 的检查点恢复，完成睡眠 + idf + 校准 + 评估。 */
+int neuro_b3_resume(const char *path, NeuroB3Metrics *m);
+
+/* M7.2：返回 NEURO_B3_ABI_VERSION。 */
+uint32_t neuro_b3_abi_version(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NEURO_B3_RUN_H */

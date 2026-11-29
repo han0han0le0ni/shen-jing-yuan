@@ -69,7 +69,9 @@ static int validate_index(NeuroMapped *m) {
         memcpy(&e, m->base + m->header.index_offset +
                     (uint64_t)i * sizeof(NeuroBlockEntry), sizeof(e));
 
-        if (e.type == 0 || e.type >= NEURO_BLOCK_COUNT) return NEURO_E_BAD_BLOCK;
+        /* 块类型 1..9 均为文档定义值；NEURO_BLOCK_COUNT 是类型个数（9），
+         * 因此有效上界是 > 而不是 >=（M7.1 需要类型 9 primitive_library）。 */
+        if (e.type == 0 || e.type > NEURO_BLOCK_COUNT) return NEURO_E_BAD_BLOCK;
         for (uint32_t j = 0; j < i; j++)
             if (m->blocks[j].type == e.type) return NEURO_E_BAD_BLOCK;
 

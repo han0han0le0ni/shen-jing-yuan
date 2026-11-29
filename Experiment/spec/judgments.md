@@ -4281,6 +4281,114 @@ metadata 必须保留该前缀；③ CRC 刷新会改变检查点内区块表项
 **结论**：E1–E5 全部通过，M6 前置件第 ②③ 条决策点关闭（改为可检测）；B1/B2/B3 判据与状态不变，
 B2 仍不通过（学习规则轴已关闭）。
 
+### 6.134 执行后端与可移植性口径澄清：格式中立、当前仅 CPU、GPU/SNN 需移植层（v1.133，2026-11-29）
+
+> 依据：`spec/neuro_header.md` 新增 §11、§7 补「多后端未实现」。**阈值零变更**；无代码改动、无新实验；
+> `format_version` 仍 1；冻结文件零改动。
+
+**问题**：此前 spec 未记录「CPU / GPU / SNN 专用运算器均可运行」这一设计主张，容易被误读为
+「多后端已验证」。
+
+**澄清（三层）**：
+
+1. **格式层中立（已成立）**：容器无指针/宿主地址；头部 72 B、区块项 48 B、`SynapseHot` 32 B
+   均为固定字节布局；`bom/float_format/format_version/min_runner_version` 显式门控，加载先校验
+   再转指针；热块未压缩且连续，可 mmap 零拷贝或整体复制到设备内存。
+2. **当前实现仅 CPU**：`runtime/neuro_dyn.c` 为 C11 单线程、小端 + IEEE754、无 SIMD / GPU 后端；
+   大端容器在加载入口即拒绝；`format_version=1` 的冻结哈希与 B1/B2/B3 判据绑定当前 C 构建。
+3. **GPU / SNN 芯片需移植层（未验收）**：同一格式与语义可由不同执行器实现，不是同一二进制直接
+   运行；GPU 需设备复制、SoA/分块重排并自担浮点归约顺序；SNN 专用芯片要求事件驱动 CSR、
+   定点/量化权重与映射层；跨后端不承诺逐位一致。现有证据仅早期可视化栈 CPU/CUDA/numpy
+   轨迹差约 1e-8（非逐位），不计入 `.neuro` 运行时验收。
+
+**新后端最低要求**：以 `.neuro` 为唯一接口；提供与 CPU 参考实现的等价性测试（脉冲数、权重 CRC、
+T10 重放）；改变浮点求值顺序须新预注册并按「非逐位等价」口径重判；侧车跨后端须重新编码或定义
+规范化格式。
+
+**结论**：口径已记录，设计主张不再被误读为已验证；无代码、阈值、判据变化，B1/B2/B3 状态不变，
+B2 仍不通过。
+
+### 6.135 M7.1：B3 记忆槽 + 睡眠重放 + idf 读出 C 化，A0–A7 全部通过（v1.134，2026-11-29）
+
+> 依据：预注册 `audit/m7_1_prereg_2026-11-29.md`、报告 `audit/m7_1_report_2026-11-29.md`。
+> **阈值零变更**；`format_version` 仍 1；未新增块类型；B1/B2/B3 冻结代码与判据零改动。
+
+**范围**：把 B3（`E_multi` + G4 + T=40 + `code=rate` + `refresh_rounds=3` + `readout_idf`）的
+「记忆槽 + 6 轮睡眠重放 + idf 读出」及其编码器落到 C / `.neuro`，10 seed（2001–2010）复算留出。
+只做工程等价性，不产生新的 B3 科学结论。
+
+**实现**：新增 `runtime/neuro_mem/sleep/decode/prim/b3` 与 `tools/b3_m71.c`、`build_m7_1.ps1`；
+容器 5 块（`format_version=1`）：块 2 metadata 64 B、块 3 weight 4,342,784×`SynapseHot`
+（input→E / E→I / I→E / E→out）、块 6 memory_slots（labels[1002] + codes[1002×8192] f32）、
+块 7 decoder_state（idf[8192] + 10 类行）、块 9 primitive_library（10 条标签基元）。
+块 3 按 pre 分组；非 W_out 组 `FROZEN`、W_out 组 `ER_ELIGIBLE`；`theta_e/theta_i` 不落盘，
+由头部四流与固定抽取顺序重建并逐条比对块 3。编码器/在线/睡眠/idf/校准/干扰/复诵与
+`ref/b3/spiking_dialogue.py` 同语义；两处工程差异：C 略去每 250 轮训练曲线评估（不进入任何指标，
+且使检查点处 `trial_order` 流保持初始态），以及 C 用 SplitMix64 四流、Python 用 MT19937
+（A1 为统计等价，非逐位等价）。顺带修正 `core/neuro_io.c` 块类型上界 off-by-one
+（`>= NEURO_BLOCK_COUNT` → `>`，否则文档定义的块 9 无法加载）；非冻结文件、无格式变化。
+
+**A0**：锚点 JSONL SHA-256 `fe6d4b5f…0cfee7` 复核一致，未重跑挑选。
+
+**A1（主判据）**：10 seed 配对差均值 **−0.0025**，配对 SD 0.0169，95% CI（t₀.₉₇₅,₉=2.262）
+**[−0.0146, +0.0096]**，|均值| ≤ 0.02 ⇒ **PASS**（逐 seed 绝对差最大 0.025）。
+**A2**：C 均值 **0.9475**（Py 0.9500），min 0.930，10/10 ≥ 0.70 ⇒ **PASS**。
+**A3**：同 seed 构建两次容器 SHA-256 相同；两次独立完整运行的全部指标、`writes_round` 与块 3/6/7 CRC
+（`d59de2aa / a68fe8f3 / 165b259d`）相等 ⇒ PASS。
+**A4**：`stage=online` 检查点 → 新进程 `resume` 与内存内运行的 `before/after/ece/temp/clean_after/
+clean_inter/noisy_inter`、睡眠/复诵写入与三个块 CRC 逐位相等；块 6 清零返回 `NEURO_E_STATE_CORRUPT`、
+删除块 6 返回 `NEURO_E_BAD_BLOCK`，无静默降级 ⇒ PASS。
+**A5**：10 seed 均值 C vs 锚点——ECE 0.0246/0.0316、clean_before 0.5533/0.5641、
+clean_after 0.9977/0.9973、clean_inter 1.0000/1.0000、noisy_inter 0.9455/0.9440、
+writes 1352.2/1349.9、mean_rate_top 0.1323/0.1288；无数量级差异。
+**A6**：6 个冻结哈希不变（`827C7083…`/`B83D69EB…`/`5F55F2DB…`/`F36110F6…`/`10423E94…`/`8660D004…`）、
+`format_version=1`、5 块、类型 {2,3,6,7,9}、`ref/b3/*.py` 未改；M0 96/0、M5 128/0、M5b OK、
+M5c 48/0、M6-prep 46/0、M6-txn 55/0。
+**A7**：训练 3.36 s/seed、容器 172,167,868 B/seed、峰值 RSS 253.1 MB（报告项，不设门槛）。
+
+**结论**：M7.1 工程等价性通过，解除 M8 的前置门禁；B3 通过状态（§6.122 / v1.121）与全部阈值、
+B1/B2/B3 判据均不变，B2 仍不通过。**未做**：模块 ABI 冻结与 `play` 链接隔离（M7.2）、模块级全状态
+检查点（M7.3）、统一 CLI（M7.4）、性能优化（M8）、Zstd/崩溃注入（M9）；不实现 R2.1 Hebbian 记忆、
+神经发生与基元链搜索；容器为同构建/同架构原生字节，跨平台不承诺逐位一致。
+
+### 6.136 M7.2：模块 ABI v1 冻结 + 独立链接 + 只读 play 无写符号（v1.135，2026-11-29）
+
+> 依据：预注册 `audit/m7_2_prereg_2026-11-29.md`、报告 `audit/m7_2_report_2026-11-29.md`。
+> **阈值零变更**；`format_version` 仍 1；未新增块类型；B1/B2/B3 冻结代码与判据零改动。
+
+**范围**：把 M7.1 的 `neuro_mem/sleep/decode/prim` 与 `neuro_b3` 公共头冻结为 C ABI v1，
+并证明四个模块可只凭声明依赖单独链接、只读 `play` 变体不引入持久化写入符号。只做工程边界，
+不产生新的 B3 科学结论。
+
+**实现**：5 个头新增 `*_ABI_VERSION=1`、`extern "C"` 与 `*_abi_version()`；`NeuroB3` 保持不透明；
+`NeuroB3Metrics` 新增首字段 `abi_version`；`neuro_b3.h` 公开冻结常量
+（`D_IN=16384 / E_NEU=8192 / N_PAIRS=1002 / T_STEPS=40 / K_WTA=410`），`neuro_b3.c`
+用 6 条 `_Static_assert` 与内部宏对齐。新增 `tests/abi_{decode,sleep,prim,mem}.c` 与
+`tools/b3_play.c`、`build_m7_2.ps1`；`b3_m71 inspect` 输出 ABI 行、`METRIC` 增加 `abi_version`。
+
+**B1（ABI）**：`inspect` 输出 `INFO abi b3=1 mem=1 dec=1 sleep=1 prim=1`，`METRIC.abi_version=1` ⇒ PASS。
+**B2（独立链接）**：decode 18/0、sleep 16/0、prim 8/0、mem 20/0，合计 **62 checks / 0 failed**；
+依赖限制为 decode→libm、sleep→decode、prim→libc、mem→`neuro_crc32` ⇒ PASS。
+**B3（只读 play）**：seed 2001 上 `PLAY` 的 `acc=1.000000` 等于 `METRIC.clean_inter`、
+`mean_rate_top=0.128629`、`active_units=918.643` 一致；`readonly=1`；容器 SHA-256 前后不变。
+块 6 保持 `stage=online`（resume 锚点），完成态由块 7 `stage=DONE` 表示 ⇒ PASS。
+**B4（写符号隔离）**：`b3_play.exe` 用 `-ffunction-sections -fdata-sections
+-fno-asynchronous-unwind-tables -fno-unwind-tables -Wl,--gc-sections` 构建；
+`objdump -t` 段索引口径下 24 个写符号在镜像中 **0** 个（`(sec 0)`），8 个读符号全部 `(sec ≥1)`，
+`b3_play.c` 源码写 API 提及 **0**；对照 `b3_m71.exe` 含 `neuro_mem_commit / neuro_b3_run /
+neuro_io_block_mut / neuro_dec_write / neuro_prim_write` ⇒ PASS。口径限制：换工具链须复跑审计，
+异常表存在时 gc 可能不回收未引用函数。
+**B5（回归）**：`build_m7_1.ps1` A0–A7 数值与报告逐项一致（A1 −0.0025、A2 0.9475、A3
+`crc_w=d59de2aa`、A4 逐位相等、A7 3,403 ms/seed）；M0 96/0、M5 128/0、M5b OK、M5c 48/0、
+M6-prep 46/0、M6-txn 55/0 ⇒ PASS。
+**B6（冻结）**：6 个冻结哈希不变（`827C7083…`/`B83D69EB…`/`5F55F2DB…`/`F36110F6…`/
+`10423E94…`/`8660D004…`）、`format_version=1`、5 块、`ref/b3/*.py` 未改 ⇒ PASS。
+
+**结论**：M7.2 工程边界通过。**限制**：只读 play 只复算块 6 已存干净码、不重新编码新线索
+（编码器仍在写侧，实时编码留给 M7.4）；ABI v1 只承诺当前编译器/架构；写符号隔离依赖链接期回收。
+**未做**：模块级全状态检查点（M7.3）、统一 CLI（M7.4）、性能（M8）、Zstd/崩溃注入（M9）。
+B3 通过状态（§6.122 / v1.121）与全部阈值、B1/B2/B3 判据均不变，B2 仍不通过。
+
 ## 7. 版本记录
 
 | 版本 | 日期 | 变更 |
@@ -4418,3 +4526,6 @@ B2 仍不通过（学习规则轴已关闭）。
 | v1.130 | 2026-11-29 | 新增 §6.131 **M5c：完整运行时接入（LIF + 多尺度迹 + R-STDP）C1–C7 全部通过**（预注册 `runtime_prereg_2026-11-29`、报告 `runtime_2026-11-29`、**阈值零变更**）；`format_version` 仍 1，冻结文件零改动；新增 `runtime/neuro_dyn.{h,c}`（B1 同款 LIF + K=3 迹 + `Δw=lr·err·Σαe` + ER/FROZEN 隔离 + clamp + delta 记录），`play --ticks` 只读推理、`forge --train/--reward/--rollback` 可写训练，新增 `core/test_runtime.c` + `build_runtime.ps1`（**48 checks / 0 failed**；回归 M0 96/0、M5a 128/0、M5b 42/0）：① 确定性 `crc=34c1a839 spikes=5198` 逐位一致 ② eligible `2.0000→2.0025`、FROZEN/非 eligible 不变、负 err 下降、clamp 5.0/0.001 ③ play 100 tick `readonly=1 digest_ok=1` 且文件哈希不变 ④ **T10 `delta_writes=638 applied=638 cleared replay_equal=1 max|Δw|=0`** ⑤ 两个 play 并发退出 0/0、哈希不变 ⑥ 25,646 ticks/s、105.05 M 突触更新/s ⑦ 冻结哈希不变；**限制**：B1 STDP 双向正号只产生 LTP（原样移植）、B3 Python 栈未移植、**神经元状态不落盘**（回滚后须 `ndyn_reset_state`+`ndyn_clear_traces`）、T10 为确定性重放、信用分配全局、单线程无 SIMD、delta 无压缩、跨进程仅只读并发、Zstd 未实现；B1/B2/B3 判据与状态不变，B2 仍不通过 |
 | v1.131 | 2026-11-29 | 新增 §6.132 **M6 前置件：神经元状态落盘 + 选择性信用 D1–D4 全部通过**（预注册 `m6_prep_prereg_2026-11-29`、报告 `m6_prep_2026-11-29`、**阈值零变更**）；`format_version` 仍 1、未新增块类型、冻结文件零改动；新增 `ndyn_save_state/load_state`（侧车 `NDYNST01` + CRC32 + 原子替换）、`ndyn_set_credit_scope`（post 区间）、`forge_checkpoint_state/forge_restore_state`（FlushViewOfFile→容器复制+侧车）、`neuro_io_flush`、`NEURO_E_STATE_MISMATCH/CORRUPT`，`core/test_m6_prep.c` + `build_m6_prep.ps1`（**46 checks / 0 failed**；回归 M0 96/0、M5a 128/0、M5b 42/0、M5c 48/0）：① 侧车 5,396 B、save 1.17 ms/load 0.11 ms、全状态逐位相等、损坏/尺寸不符分别拒绝 ② **tick50 检查点→跑至100→恢复→再跑50 tick：`diff_parts=0 max|Δw|=0`** ③ 仅清动力学则 `diff_parts=2 max|Δw|=0.0896`（证明侧车必需） ④ scope `[64,128)` 内 218 条变化、外 0，全局后外 420 条；**限制**：侧车同构建/同架构、容器与侧车两次 rename 成对但不事务、delta 模式不回放神经元状态、恢复不校验块 CRC、信用仅 post 区间、侧车约 21 B/神经元、无认证、B3 Python 栈未移植、Zstd 未实现；B1/B2/B3 判据与状态不变，B2 仍不通过 |
 | v1.132 | 2026-11-29 | 新增 §6.133 **M6 检查点事务化：metadata 摘要 + CRC 刷新 E1–E5 全部通过**（预注册 `checkpoint_txn_prereg_2026-11-29`、报告 `checkpoint_txn_2026-11-29`、**阈值零变更**）；`format_version` 仍 1、未新增块类型、未改头部布局、冻结文件零改动（`827C7083…`/`B83D69EB…`/`5F55F2DB…`/`F36110F6…`/`10423E94…`/`8660D004…`）；新增 48 B `NeuroMetaSummary`（`"NDMETA01"` + 侧车版本/CRC/长度/tick/syn/neuron），`forge_checkpoint_state` = 编码侧车→写摘要→`neuro_io_refresh_crc`→flush→容器复制→侧车写；`forge_restore_state` = 只读 `VERIFY_CRC` 探测检查点→摘要与 `ndyn_state_info` 逐字段比对→恢复/重映射/重绑/加载，不符即 `NEURO_E_STATE_MISMATCH` 且不改运行体；新增 `core/test_m6_txn.c` + `build_m6_txn.ps1`（**55 checks / 0 failed**；回归 M0 96/0、M5a 128/0、M5b 42/0、M5c 48/0、M6-prep 46/0）：① 摘要 `tick=20 crc=c1c3f905 bytes=5396 syn=4096 neuron=256` 与侧车逐字段相等 ② 两种错配组合均 −110 且 tick/`v[]` 不变 ③ 检查点与工作容器块 CRC 全部 `VERIFY_CRC` 通过 ④ 恢复再跑 20 tick `diff_parts=0 max|Δw|=0` ⑤ 无/过短 metadata 均 −109 且不落文件；**限制**：只检测拒绝不做跨文件原子提交、metadata 前 48 B 被占用、CRC 刷新改变块表项、侧车原生字节、B3 Python 栈未移植、Zstd 未实现；B1/B2/B3 判据与状态不变，B2 仍不通过 |
+| v1.133 | 2026-11-29 | 新增 §6.134 **执行后端与可移植性口径澄清：格式中立、当前仅 CPU、GPU/SNN 需移植层**（`spec/neuro_header.md` 新增 §11、§7 补「多后端未实现」；**阈值零变更**、无代码改动、`format_version` 仍 1、冻结文件零改动）；三层口径：① 格式层中立已成立（无指针、72/48/32 B 固定布局、BOM/float_format 显式门控、热块连续可 mmap/复制）② 当前仅 C11 单线程 CPU（小端 + IEEE754、无 SIMD/GPU、大端入口拒绝）③ GPU 需设备复制/SoA 重排，SNN 专用芯片需事件驱动 CSR/量化/映射层，跨后端不承诺逐位一致（现有仅早期可视化栈 ~1e-8 非逐位证据）；新后端最低要求：`.neuro` 唯一接口、等价性测试（脉冲数/权重 CRC/T10）、改变浮点顺序须新预注册、侧车须重编码；B1/B2/B3 判据与状态不变，B2 仍不通过 |
+| v1.134 | 2026-11-29 | 新增 §6.135 **M7.1：B3 记忆槽 + 睡眠重放 + idf 读出 C 化，A0–A7 全部通过**（预注册 `m7_1_prereg_2026-11-29`、报告 `m7_1_report_2026-11-29`、**阈值零变更**）；`format_version` 仍 1、未新增块类型、B1/B2/B3 冻结代码零改动；新增 `runtime/neuro_mem/sleep/decode/prim/b3`、`tools/b3_m71.c`、`build_m7_1.ps1`，容器 5 块（2/3/6/7/9，块 3 4,342,784×`SynapseHot`，块 6 codes[1002×8192]，块 7 idf+10 类行，块 9 10 条标签基元），`theta_e/theta_i` 由头部四流重建并逐条比对块 3；10 seed 2001–2010：C 留出 **0.9475** vs Python **0.9500**，配对差均值 **−0.0025**、95% CI **[−0.0146, +0.0096]**（A1 PASS），10/10 ≥0.70（A2 PASS）；A3 同 seed 两进程指标与块 3/6/7 CRC 全等、容器构建 SHA-256 相同；A4 `stage=online` 检查点 → 新进程 resume 与内存内运行逐位相等、块 6 清零/删除均明确报错；A6 六个冻结哈希不变、块类型 {2,3,6,7,9}、`ref/b3/*.py` 未改，回归 M0 96/0、M5 128/0、M5b OK、M5c 48/0、M6-prep 46/0、M6-txn 55/0；A5 写入 1352.2/1349.9、ECE 0.0246/0.0316、clean_before 0.5533/0.5641、clean_after 0.9977/0.9973、noisy_inter 0.9455/0.9440；A7 3.36 s/seed、容器 172,167,868 B、RSS 253.1 MB；顺带修正 `core/neuro_io.c` 块类型上界 off-by-one（非冻结文件）；**限制**：略去每 250 轮训练曲线评估、C/Python RNG 不同故 A1 为统计等价、模块级全状态检查点与统一 CLI 未做（M7.3/M7.4）、无 SIMD/多线程/GPU、容器跨平台不承诺逐位一致；B3 通过状态与全部判据不变，B2 仍不通过 |
+| v1.135 | 2026-11-29 | 新增 §6.136 **M7.2：模块 ABI v1 冻结 + 独立链接 + 只读 play 无写符号**（预注册 `m7_2_prereg_2026-11-29`、报告 `m7_2_report_2026-11-29`、**阈值零变更**）；`format_version` 仍 1、未新增块类型、冻结文件零改动；5 个头加 `*_ABI_VERSION=1` + `extern "C"` + `*_abi_version()`，`NeuroB3` 保持不透明，`NeuroB3Metrics` 加首字段 `abi_version`，`neuro_b3.h` 公开冻结常量并用 6 条 `_Static_assert` 对齐；新增 `tests/abi_{decode,sleep,prim,mem}.c`、`tools/b3_play.c`、`build_m7_2.ps1`，`b3_m71 inspect` 输出 ABI 行；**B1** `INFO abi b3=1 mem=1 dec=1 sleep=1 prim=1`；**B2** 四模块独立链接 **62 checks / 0 failed**（decode 18/sleep 16/prim 8/mem 20）；**B3** seed 2001 `PLAY acc=1.000000==clean_inter`、`mean_rate_top=0.128629`、`active_units=918.643`、`readonly=1`、容器哈希不变（块 6 保持 online、块 7 DONE）；**B4** `b3_play.exe` 24 个写符号镜像中 0 个、8 个读符号全在、源码写 API 0 处，对照 `b3_m71.exe` 含写路径；**B5** M7.1 A0–A7 数值全一致（A1 −0.0025、A2 0.9475）、M0 96/0、M5 128/0、M5b OK、M5c 48/0、M6-prep 46/0、M6-txn 55/0；**B6** 六冻结哈希不变；**限制**：只读 play 只复算块 6 已存干净码、不重新编码新线索（留给 M7.4）、ABI v1 仅当前编译器/架构、写符号隔离依赖 `--gc-sections` 且换工具链须复跑、模块级检查点与统一 CLI 未做（M7.3/M7.4）；B3 通过状态与全部判据不变，B2 仍不通过 |
