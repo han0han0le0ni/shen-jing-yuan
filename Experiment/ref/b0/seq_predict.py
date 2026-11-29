@@ -13,8 +13,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import json
 import math
 import random
+import sys
 from pathlib import Path
 
 import torch as th
@@ -601,6 +604,8 @@ def main():
                     help="R1.3b: per-tick input swap rate during training")
     ap.add_argument("--out-robust", default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--first-seed", type=int, default=303,
+                    help="S3 主判定用 401；默认 303 保持 B0 历史口径")
     args = ap.parse_args()
 
     th.set_num_threads(2)
@@ -615,7 +620,7 @@ def main():
     rows, rob_rows = [], []
     for i in range(args.seeds):
         periods = tuple(int(x) for x in args.periods.split(","))
-        rows.extend(run(303 + i, args.epochs, args.lr, args.hidden, args.decay,
+        rows.extend(run(args.first_seed + i, args.epochs, args.lr, args.hidden, args.decay,
                         args.clip, args.rec_gain, args.no_recur, args.length, args.warm,
                         args.mem_reset, periods, args.arch, args.gate_mode,
                         args.multi_patterns, args.rule, robust, rob_rows,
@@ -636,18 +641,69 @@ def main():
         tag = f"{tag}_tn{args.train_noise:g}"
     out = Path(args.out or f"data/b0/seq_predict_{tag}.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
+    if out.suffix == ".jsonl":
+        meta = {
+            "kind": "meta",
+            "schema": "s2.seq.v1",
+            "arch": args.arch,
+            "rule": args.rule,
+            "gate_mode": args.gate_mode,
+            "hidden": args.hidden,
+            "decay": args.decay,
+            "rec_gain": args.rec_gain,
+            "lr": args.lr,
+            "clip": args.clip,
+            "epochs": args.epochs,
+            "length": args.length,
+            "warm": args.warm,
+            "multi_patterns": args.multi_patterns,
+            "periods": periods,
+            "seeds": list(range(303, 303 + args.seeds)),
+            "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "torch": th.__version__,
+            "python": sys.version.split()[0],
+        }
+        with out.open("w", encoding="utf-8") as f:
+            f.write(json.dumps(meta, ensure_ascii=False) + "\n")
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    else:
+        with out.open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            w.writerows(rows)
 
     if robust and rob_rows:
         rpath = Path(args.out_robust or str(out).replace(".csv", "_perturb.csv"))
         rpath.parent.mkdir(parents=True, exist_ok=True)
-        with rpath.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(rob_rows[0].keys()))
-            w.writeheader()
-            w.writerows(rob_rows)
+        if rpath.suffix == ".jsonl":
+            rmeta = {
+                "kind": "meta",
+                "schema": "s3.robust.v1",
+                "hidden": args.hidden,
+                "epochs": args.epochs,
+                "length": args.length,
+                "warm": args.warm,
+                "periods": periods,
+                "train_noise": args.train_noise,
+                "robust_noise": robust["noise"],
+                "robust_lengths": robust["lengths"],
+                "robust_offsets": robust["offsets"],
+                "robust_reps": robust["reps"],
+                "seeds": list(range(args.first_seed, args.first_seed + args.seeds)),
+                "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                "torch": th.__version__,
+                "python": sys.version.split()[0],
+            }
+            with rpath.open("w", encoding="utf-8") as f:
+                f.write(json.dumps(rmeta, ensure_ascii=False) + "\n")
+                for r in rob_rows:
+                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        else:
+            with rpath.open("w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=list(rob_rows[0].keys()))
+                w.writeheader()
+                w.writerows(rob_rows)
         print(f"wrote {rpath}")
 
     print(f"sequence prediction | arch={args.arch} rule={args.rule} arm={tag} "

@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import json
 import random
+import sys
 from pathlib import Path
 
 import torch as th
@@ -27,17 +30,19 @@ EDGES: list[tuple[int, int]] = [
 ]
 
 
-def make_edges(n_prim: int) -> tuple[list[tuple[int, int]], int]:
+def make_edges(n_prim: int, graph_seed: int = 0) -> tuple[list[tuple[int, int]], int]:
     """Procedural table for the capacity curve: S = max(2, round(P/3)) states.
 
     A ring s->s+1 (and S->END) guarantees every state has an outgoing primitive,
-    then unique random edges fill up to P.
+    then unique random edges fill up to P. graph_seed=0 keeps the original
+    R2.3/R2.5 instance; S1 uses graph_seed=20261129 for a fresh instance.
     """
     if n_prim == 10:
         return EDGES, END
     states = max(2, round(n_prim / 3))
     end = states + 1
-    rng = random.Random(20261128 + n_prim)
+    base = 20261128 if graph_seed == 0 else graph_seed
+    rng = random.Random(base + n_prim)
     edges = [(s, s + 1) for s in range(1, states)]
     edges.append((states, end))
     seen = set(edges)
@@ -107,10 +112,11 @@ def goal_bias(edges: list[tuple[int, int]], end: int, lam_d: float) -> th.Tensor
 
 
 def run(seed: int, chains: int, dim: int, k: int, n_prim: int = 10,
-        buffer: str = "none", lam_d: float = 0.1, lam_v: float = 0.5) -> list[dict]:
+        buffer: str = "none", lam_d: float = 0.1, lam_v: float = 0.5,
+        graph_seed: int = 0) -> list[dict]:
     gen = th.Generator().manual_seed(seed)
     py_rng = random.Random(seed)
-    edges, end = make_edges(n_prim)
+    edges, end = make_edges(n_prim, graph_seed)
     succ = successors(edges)
     pats = make_patterns(len(edges), dim, k, gen)
     w = build_hetero(pats, succ, k)
@@ -181,28 +187,58 @@ def main() -> None:
     ap.add_argument("--out", default="data/b3/primitive_chain_s5.csv")
     ap.add_argument("--lam-d", type=float, default=0.1)
     ap.add_argument("--lam-v", type=float, default=0.5)
+    ap.add_argument("--first-seed", type=int, default=501,
+                    help="S1 uses 601; default keeps R2.3/R2.5 seeds")
+    ap.add_argument("--graph-seed", type=int, default=0,
+                    help="0 keeps the original P!=10 edge table; 20261129 = S1 fresh instance")
     args = ap.parse_args()
 
     th.set_num_threads(2)
     prim_list = [int(x) for x in args.primitives.split(",")]
     buf_list = [b for b in args.buffer.split(",") if b]
+    seed_list = [args.first_seed + i for i in range(args.seeds)]
     rows: list[dict] = []
     for n_prim in prim_list:
         for buf in buf_list:
-            for i in range(args.seeds):
-                rows.extend(run(501 + i, args.chains, args.dim, args.k, n_prim, buf,
-                                args.lam_d, args.lam_v))
+            for seed in seed_list:
+                rows.extend(run(seed, args.chains, args.dim, args.k, n_prim, buf,
+                                args.lam_d, args.lam_v, args.graph_seed))
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    if out.suffix == ".jsonl":
+        script_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        meta = {
+            "kind": "meta",
+            "schema": "s1.chain.v1",
+            "graph_seed": args.graph_seed,
+            "primitives": prim_list,
+            "buffers": buf_list,
+            "seeds": seed_list,
+            "chains": args.chains,
+            "dim": args.dim,
+            "k": args.k,
+            "lam_d": args.lam_d,
+            "lam_v": args.lam_v,
+            "horizon": {p: (5 if p == 10 else p // 3 + 1) for p in prim_list},
+            "script_sha256": script_sha,
+            "torch": th.__version__,
+            "python": sys.version.split()[0],
+        }
+        with out.open("w", encoding="utf-8") as f:
+            f.write(json.dumps(meta, ensure_ascii=False) + "\n")
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    else:
+        with out.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(rows)
 
-    print(f"primitive chain | D={args.dim} k={args.k} chains/seed={args.chains} seeds={args.seeds}")
+    print(f"primitive chain | D={args.dim} k={args.k} chains/seed={args.chains} seeds={args.seeds} "
+          f"graph_seed={args.graph_seed}")
     for n_prim in prim_list:
-        edges, _ = make_edges(n_prim)
+        edges, _ = make_edges(n_prim, args.graph_seed)
         succ = successors(edges)
         for buf in buf_list:
             sub = [r for r in rows if r["n_prim"] == n_prim and r["buffer"] == buf]

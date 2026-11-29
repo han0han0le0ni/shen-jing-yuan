@@ -8,6 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
+#include <time.h>
+#ifdef __AVX2__
+#  include <immintrin.h>
+#endif
+#ifdef _OPENMP
+#  include <omp.h>
+#endif
 
 #ifdef _WIN32
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -42,6 +49,181 @@ void ndyn_params_default(NeuroDynParams *p) {
     p->w_min = 0.001;
     p->w_max = 5.0;
     p->baseline_window = 100;
+}
+
+void ndyn_profile_reset(NeuroDynProfile *p) {
+    if (p) memset(p, 0, sizeof(*p));
+}
+
+void ndyn_set_profile(NeuroDyn *d, NeuroDynProfile *p) {
+    if (d) d->prof = p;
+}
+
+static void sparse_free(NeuroDynSparse *sp) {
+    if (!sp) return;
+    free(sp->out_off);
+    free(sp->out_idx);
+    free(sp->in_off);
+    free(sp->in_idx);
+    free(sp->fired_list);
+    free(sp);
+}
+
+static int csr_build(NeuroDyn *d);
+
+int ndyn_sparse_active(const NeuroDyn *d) {
+    return (d && d->sparse_mode) ? 1 : 0;
+}
+
+int ndyn_thread_count(const NeuroDyn *d) {
+    return d ? d->threads : 0;
+}
+
+int ndyn_enable_threads(NeuroDyn *d, int n) {
+    if (!d) return NEURO_E_BAD_ARG;
+    if (n < 1) n = 1;
+#ifndef _OPENMP
+    if (n > 1) return NEURO_E_UNSUPPORTED;
+#endif
+    d->threads = n;
+    if (n > 1 && !d->sparse) {
+        int rc = csr_build(d);   /* 仅建表；sparse_mode 保持 0 */
+        if (rc != NEURO_OK) return rc;
+    }
+    return NEURO_OK;
+}
+
+int ndyn_enable_sparse(NeuroDyn *d, int on) {
+    if (!d) return NEURO_E_BAD_ARG;
+    if (!on) {
+        d->sparse_mode = 0;
+        if (d->threads <= 1) { sparse_free(d->sparse); d->sparse = NULL; }
+        return NEURO_OK;
+    }
+    int rc = csr_build(d);
+    if (rc != NEURO_OK) return rc;
+    d->sparse_mode = 1;
+    return NEURO_OK;
+}
+
+static int csr_build(NeuroDyn *d) {
+    if (!d) return NEURO_E_BAD_ARG;
+    if (d->sparse) return NEURO_OK;
+
+    const SynapseHot *syn = d->train ? d->syn : d->syn_const;
+    if (!syn && d->syn_count > 0) return NEURO_E_BAD_ARG;
+
+    uint32_t n = d->neuron_count;
+    uint64_t s = d->syn_count;
+    NeuroDynSparse *sp = (NeuroDynSparse *)calloc(1, sizeof(*sp));
+    if (!sp) return NEURO_E_IO;
+    sp->out_off = (uint32_t *)calloc((size_t)n + 1, sizeof(uint32_t));
+    sp->in_off  = (uint32_t *)calloc((size_t)n + 1, sizeof(uint32_t));
+    sp->out_idx = (uint32_t *)malloc((size_t)(s ? s : 1) * sizeof(uint32_t));
+    sp->in_idx  = (uint32_t *)malloc((size_t)(s ? s : 1) * sizeof(uint32_t));
+    sp->fired_list = (uint32_t *)malloc(((size_t)n ? (size_t)n : 1) *
+                                        sizeof(uint32_t));
+    uint32_t *cursor = (uint32_t *)malloc(((size_t)n ? (size_t)n : 1) *
+                                          sizeof(uint32_t));
+    if (!sp->out_off || !sp->in_off || !sp->out_idx || !sp->in_idx ||
+        !sp->fired_list || !cursor) {
+        free(cursor);
+        sparse_free(sp);
+        return NEURO_E_IO;
+    }
+
+    for (uint64_t i = 0; i < s; i++) {
+        sp->out_off[syn[i].pre + 1]++;
+        sp->in_off[syn[i].post + 1]++;
+    }
+    for (uint32_t k = 1; k <= n; k++) {
+        sp->out_off[k] += sp->out_off[k - 1];
+        sp->in_off[k] += sp->in_off[k - 1];
+    }
+    for (uint32_t k = 0; k < n; k++) {
+        cursor[k] = sp->out_off[k];
+    }
+    for (uint64_t i = 0; i < s; i++) {
+        sp->out_idx[cursor[syn[i].pre]++] = (uint32_t)i;
+    }
+    for (uint32_t k = 0; k < n; k++) {
+        cursor[k] = sp->in_off[k];
+    }
+    for (uint64_t i = 0; i < s; i++) {
+        sp->in_idx[cursor[syn[i].post]++] = (uint32_t)i;
+    }
+    free(cursor);
+
+    sp->fired_n = 0;
+    d->sparse = sp;
+    return NEURO_OK;
+}
+
+static void kernel_free(NeuroDynKernel *k) {
+    if (!k) return;
+    free(k->decay);
+    free(k->stdp);
+    free(k);
+}
+
+/* 表中每一项都用与标量完全相同的表达式计算，查表只复用结果。 */
+static int kernel_build(NeuroDyn *d) {
+    size_t stride = (size_t)NDYN_KERNEL_MAX_DT + 1;
+    NeuroDynKernel *k = (NeuroDynKernel *)calloc(1, sizeof(*k));
+    if (!k) return NEURO_E_IO;
+    k->decay = (double *)malloc(3 * stride * sizeof(double));
+    k->stdp = (double *)malloc(stride * sizeof(double));
+    if (!k->decay || !k->stdp) { kernel_free(k); return NEURO_E_IO; }
+    k->max_dt = NDYN_KERNEL_MAX_DT;
+    for (uint32_t x = 0; x <= k->max_dt; x++)
+        k->stdp[x] = d->hp.a_plus * exp(-(double)x / d->hp.tau_stdp);
+    for (int kk = 0; kk < 3; kk++) {
+        for (uint32_t x = 0; x <= k->max_dt; x++)
+            k->decay[(size_t)kk * stride + x] =
+                pow(d->hp.lambda_trace[kk], (double)x - 1.0);
+    }
+    d->kern = k;
+    return NEURO_OK;
+}
+
+int ndyn_kernel_table_active(const NeuroDyn *d) {
+    return (d && d->kern) ? 1 : 0;
+}
+
+int ndyn_enable_kernel_table(NeuroDyn *d, int on) {
+    if (!d) return NEURO_E_BAD_ARG;
+    if (!on) {
+        kernel_free(d->kern);
+        d->kern = NULL;
+        return NEURO_OK;
+    }
+    if (d->kern) return NEURO_OK;
+    return kernel_build(d);
+}
+
+int ndyn_enable_psp_avx2(NeuroDyn *d, int on) {
+    if (!d) return NEURO_E_BAD_ARG;
+#ifdef __AVX2__
+    if (on && !d->sparse) return NEURO_E_BAD_ARG;
+    d->psp_avx2 = on ? 1 : 0;
+    return NEURO_OK;
+#else
+    (void)on;
+    return NEURO_E_UNSUPPORTED;
+#endif
+}
+
+static double ndyn_now_sec(void) {
+#ifdef _WIN32
+    LARGE_INTEGER f, t;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return (double)t.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#endif
 }
 
 static uint32_t infer_neuron_count(const SynapseHot *s, uint64_t n) {
@@ -106,11 +288,15 @@ int ndyn_init(NeuroDyn *d, SynapseHot *syn, const SynapseHot *syn_const,
     d->total_spikes = 0;
     d->reward_baseline = 0.0;
     d->delta_writes = 0;
+    d->threads = 1;
+    (void)kernel_build(d);   /* OOM 时保持标量参考 */
     return NEURO_OK;
 }
 
 void ndyn_free(NeuroDyn *d) {
     if (!d) return;
+    sparse_free(d->sparse);
+    kernel_free(d->kern);
     free(d->v);
     free(d->last_spike);
     free(d->refractory);
@@ -132,6 +318,7 @@ void ndyn_reset_state(NeuroDyn *d) {
     d->reward_baseline = 0.0;
     d->reward_hist_head = 0;
     d->reward_hist_count = 0;
+    if (d->sparse) d->sparse->fired_n = 0;
     if (d->reward_hist)
         memset(d->reward_hist, 0,
                (size_t)(d->hp.baseline_window > 0 ? d->hp.baseline_window : 100) *
@@ -403,12 +590,6 @@ int ndyn_load_state(NeuroDyn *d, const char *path) {
     return NEURO_OK;
 }
 
-static double stdp_kernel(const NeuroDynParams *hp, double delta_t) {
-    if (delta_t > 0.0)
-        return hp->a_plus * exp(-delta_t / hp->tau_stdp);
-    return -hp->a_minus * exp(delta_t / hp->tau_stdp);
-}
-
 static double syn_credit(const NeuroDyn *d, const SynapseHot *s) {
     uint32_t dt = d->tick - s->last_tick;
     double total = 0.0;
@@ -418,41 +599,87 @@ static double syn_credit(const NeuroDyn *d, const SynapseHot *s) {
     return total;
 }
 
-static void update_traces(NeuroDyn *d) {
-    for (uint64_t i = 0; i < d->syn_count; i++) {
-        SynapseHot *s = &d->syn[i];
-        int pre_f = d->fired[s->pre] != 0;
-        int post_f = d->fired[s->post] != 0;
-        if (!pre_f && !post_f) continue;
+static double stdp_value(const NeuroDyn *d, uint32_t delta) {
+    if (d->kern && delta <= d->kern->max_dt) return d->kern->stdp[delta];
+    return d->hp.a_plus * exp(-(double)delta / d->hp.tau_stdp);
+}
 
-        uint32_t dt = d->tick - s->last_tick;
-        if (dt > 1) {
+static void trace_update_one(NeuroDyn *d, SynapseHot *s, int pre_f, int post_f) {
+    uint32_t dt = d->tick - s->last_tick;
+    if (dt > 1) {
+        const NeuroDynKernel *kn = d->kern;
+        if (kn && dt <= kn->max_dt) {
+            size_t stride = (size_t)kn->max_dt + 1;
+            for (int k = 0; k < d->hp.trace_k; k++)
+                s->e[k] = (float)((double)s->e[k] *
+                                  kn->decay[(size_t)k * stride + dt]);
+        } else {
             for (int k = 0; k < d->hp.trace_k; k++)
                 s->e[k] = (float)((double)s->e[k] *
                                   pow(d->hp.lambda_trace[k], (double)dt - 1.0));
         }
+    }
 
-        double val = 0.0;
-        /* B1 原样：两个方向都以正 delta 调 kernel（实现上只产生 LTP）。 */
-        if (pre_f && d->last_spike[s->post] >= 0 &&
-            (uint32_t)d->last_spike[s->post] < d->tick) {
-            val += stdp_kernel(&d->hp,
-                               (double)(d->tick - (uint32_t)d->last_spike[s->post]));
-        }
-        if (post_f && d->last_spike[s->pre] >= 0 &&
-            (uint32_t)d->last_spike[s->pre] < d->tick) {
-            val += stdp_kernel(&d->hp,
-                               (double)(d->tick - (uint32_t)d->last_spike[s->pre]));
-        }
+    double val = 0.0;
+    if (pre_f && d->last_spike[s->post] >= 0 &&
+        (uint32_t)d->last_spike[s->post] < d->tick) {
+        val += stdp_value(d, d->tick - (uint32_t)d->last_spike[s->post]);
+    }
+    if (post_f && d->last_spike[s->pre] >= 0 &&
+        (uint32_t)d->last_spike[s->pre] < d->tick) {
+        val += stdp_value(d, d->tick - (uint32_t)d->last_spike[s->pre]);
+    }
 
-        for (int k = 0; k < d->hp.trace_k; k++) {
-            double e = (double)s->e[k] + val;
-            if (e > 5.0) e = 5.0;
-            if (e < -5.0) e = -5.0;
-            s->e[k] = (float)e;
+    for (int k = 0; k < d->hp.trace_k; k++) {
+        double e = (double)s->e[k] + val;
+        if (e > 5.0) e = 5.0;
+        if (e < -5.0) e = -5.0;
+        s->e[k] = (float)e;
+    }
+    for (int k = d->hp.trace_k; k < 3; k++) s->e[k] = 0.0f;
+    s->last_tick = d->tick;
+}
+
+static void update_traces(NeuroDyn *d) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if(d->threads > 1) num_threads(d->threads)
+#endif
+    for (long long i = 0; i < (long long)d->syn_count; i++) {
+        SynapseHot *s = &d->syn[i];
+        int pre_f = d->fired[s->pre] != 0;
+        int post_f = d->fired[s->post] != 0;
+        if (!pre_f && !post_f) continue;
+        trace_update_one(d, s, pre_f, post_f);
+    }
+}
+
+/* 只访问本 tick 发放的 pre 的出边与发放 post 的入边；用 last_tick==tick 去重。
+ * 出边/入边两阶段各自按发放者分片；阶段间有隐式栅栏，故跨阶段去重安全。 */
+static void update_traces_sparse(NeuroDyn *d) {
+    const NeuroDynSparse *sp = d->sparse;
+    if (!sp) { update_traces(d); return; }
+    const int64_t fn = (int64_t)sp->fired_n;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if(d->threads > 1) num_threads(d->threads)
+#endif
+    for (int64_t k = 0; k < fn; k++) {
+        uint32_t pre = sp->fired_list[k];
+        for (uint32_t j = sp->out_off[pre]; j < sp->out_off[pre + 1]; j++) {
+            SynapseHot *s = &d->syn[sp->out_idx[j]];
+            if (s->last_tick == d->tick) continue;
+            trace_update_one(d, s, 1, d->fired[s->post] != 0);
         }
-        for (int k = d->hp.trace_k; k < 3; k++) s->e[k] = 0.0f;
-        s->last_tick = d->tick;
+    }
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if(d->threads > 1) num_threads(d->threads)
+#endif
+    for (int64_t k = 0; k < fn; k++) {
+        uint32_t post = sp->fired_list[k];
+        for (uint32_t j = sp->in_off[post]; j < sp->in_off[post + 1]; j++) {
+            SynapseHot *s = &d->syn[sp->in_idx[j]];
+            if (s->last_tick == d->tick) continue;
+            trace_update_one(d, s, d->fired[s->pre] != 0, 1);
+        }
     }
 }
 
@@ -505,6 +732,44 @@ int ndyn_apply_reward_error(NeuroDyn *d, double err) {
     return changed;
 }
 
+#ifdef __AVX2__
+/* 8 路 gather w/post，double 乘加按 lane 顺序写回，与标量逐位一致。 */
+static void psp_sparse_avx2(NeuroDyn *d, const SynapseHot *syn) {
+    const NeuroDynSparse *sp = d->sparse;
+    const float *fbase = (const float *)(const void *)syn;
+    const int   *ibase = (const int *)(const void *)syn;
+    const __m256d pspv = _mm256_set1_pd(d->hp.psp);
+    const __m256i lane_i = _mm256_set1_epi32(1);
+    const __m256i lane_w = _mm256_set1_epi32(2);
+
+    for (uint32_t k = 0; k < sp->fired_n; k++) {
+        uint32_t pre = sp->fired_list[k];
+        uint32_t j = sp->out_off[pre], end = sp->out_off[pre + 1];
+        for (; j + 8 <= end; j += 8) {
+            __m256i idx = _mm256_loadu_si256((const __m256i *)(const void *)(sp->out_idx + j));
+            __m256i fidx = _mm256_add_epi32(_mm256_slli_epi32(idx, 3), lane_i);
+            __m256i widx = _mm256_add_epi32(_mm256_slli_epi32(idx, 3), lane_w);
+            __m256i post = _mm256_i32gather_epi32(ibase, fidx, 4);
+            __m256  wf   = _mm256_i32gather_ps(fbase, widx, 4);
+            __m256d w0 = _mm256_cvtps_pd(_mm256_castps256_ps128(wf));
+            __m256d w1 = _mm256_cvtps_pd(_mm256_extractf128_ps(wf, 1));
+            __m256d v0 = _mm256_mul_pd(w0, pspv);
+            __m256d v1 = _mm256_mul_pd(w1, pspv);
+            double tmp[8];
+            int posts[8];
+            _mm256_storeu_pd(tmp, v0);
+            _mm256_storeu_pd(tmp + 4, v1);
+            _mm256_storeu_si256((__m256i *)(void *)posts, post);
+            for (int t = 0; t < 8; t++) d->v[posts[t]] += tmp[t];
+        }
+        for (; j < end; j++) {
+            const SynapseHot *s = &syn[sp->out_idx[j]];
+            d->v[s->post] += (double)s->w * d->hp.psp;
+        }
+    }
+}
+#endif
+
 int ndyn_step(NeuroDyn *d, const float *external, double reward) {
     if (!d || !d->fired) return NEURO_E_BAD_ARG;
     const SynapseHot *syn = d->train ? d->syn : d->syn_const;
@@ -512,23 +777,73 @@ int ndyn_step(NeuroDyn *d, const float *external, double reward) {
 
     d->tick++;
 
+    double t0 = 0.0;
+    if (d->prof) t0 = ndyn_now_sec();
+
     /* Step1: 上一个 tick 的发放累加突触电流。 */
-    for (uint64_t i = 0; i < d->syn_count; i++) {
-        const SynapseHot *s = &syn[i];
-        if (d->fired[s->pre])
-            d->v[s->post] += (double)s->w * d->hp.psp;
+    if (d->sparse_mode) {
+        const NeuroDynSparse *sp = d->sparse;
+#ifdef __AVX2__
+        if (d->psp_avx2) {
+            psp_sparse_avx2(d, syn);
+        } else
+#endif
+        {
+            for (uint32_t k = 0; k < sp->fired_n; k++) {
+                uint32_t pre = sp->fired_list[k];
+                for (uint32_t j = sp->out_off[pre]; j < sp->out_off[pre + 1]; j++) {
+                    const SynapseHot *s = &syn[sp->out_idx[j]];
+                    d->v[s->post] += (double)s->w * d->hp.psp;
+                }
+            }
+        }
+    } else if (d->threads > 1 && d->sparse) {
+        /* 按 post 分片：in-CSR 组内下标升序 ⇒ 每个 v[post] 的加法次序与串行相同。 */
+        const NeuroDynSparse *sp = d->sparse;
+        const double psp = d->hp.psp;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(d->threads)
+#endif
+        for (long long p = 0; p < (long long)d->neuron_count; p++) {
+            double acc = d->v[p];
+            for (uint32_t j = sp->in_off[p]; j < sp->in_off[p + 1]; j++) {
+                const SynapseHot *s = &syn[sp->in_idx[j]];
+                if (d->fired[s->pre]) acc += (double)s->w * psp;
+            }
+            d->v[p] = acc;
+        }
+    } else {
+        for (uint64_t i = 0; i < d->syn_count; i++) {
+            const SynapseHot *s = &syn[i];
+            if (d->fired[s->pre])
+                d->v[s->post] += (double)s->w * d->hp.psp;
+        }
+    }
+    if (d->prof) {
+        double t = ndyn_now_sec();
+        d->prof->psp_s += t - t0;
+        t0 = t;
     }
     if (external) {
         for (uint32_t i = 0; i < d->neuron_count; i++)
             d->v[i] += (double)external[i];
     }
+    if (d->prof) {
+        double t = ndyn_now_sec();
+        d->prof->input_s += t - t0;
+        t0 = t;
+    }
 
     /* Step2: 清零本 tick 发放标志。 */
     memset(d->fired, 0, (size_t)d->neuron_count);
+    if (d->sparse_mode) d->sparse->fired_n = 0;
 
-    /* Step3: 衰减 + 发放判定。 */
+    /* Step3: 衰减 + 发放判定（按神经元分片；整数归约精确）。 */
     int spikes = 0;
-    for (uint32_t i = 0; i < d->neuron_count; i++) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if(d->threads > 1) num_threads(d->threads) reduction(+:spikes)
+#endif
+    for (long long i = 0; i < (long long)d->neuron_count; i++) {
         if (d->refractory[i] > 0) {
             d->refractory[i]--;
             d->v[i] = d->hp.rest;
@@ -544,19 +859,67 @@ int ndyn_step(NeuroDyn *d, const float *external, double reward) {
         }
     }
     d->total_spikes += (uint64_t)spikes;
+    if (d->sparse_mode) {
+        /* 串行重建，保证 fired_list 严格升序（与串行路径一致）。 */
+        uint32_t fn = 0;
+        for (uint32_t i = 0; i < d->neuron_count; i++)
+            if (d->fired[i]) d->sparse->fired_list[fn++] = i;
+        d->sparse->fired_n = fn;
+    }
+    if (d->prof) {
+        double t = ndyn_now_sec();
+        d->prof->threshold_s += t - t0;
+        t0 = t;
+    }
 
     if (d->train) {
-        update_traces(d);
+        if (d->sparse_mode) update_traces_sparse(d);
+        else update_traces(d);
+        if (d->prof) {
+            double t = ndyn_now_sec();
+            d->prof->trace_s += t - t0;
+            t0 = t;
+        }
         if (reward != 0.0) {
             double err = reward - d->reward_baseline;
             int rc = ndyn_apply_reward_error(d, err);
             if (rc < 0) return rc;
             update_baseline(d, reward);
+            if (d->prof) {
+                double t = ndyn_now_sec();
+                d->prof->reward_s += t - t0;
+                t0 = t;
+            }
         }
     }
+    if (d->prof) d->prof->ticks++;
     return spikes;
 }
 
 uint64_t ndyn_spike_count(const NeuroDyn *d) {
     return d ? d->total_spikes : 0;
+}
+
+/* M8.5：GPU 提供 fired/last_spike，CPU 只推进 trace 与 reward。
+ * 与 ndyn_step 的 trace/reward 尾段逐位等价（同一批 static 函数）。 */
+int ndyn_step_trace_only(NeuroDyn *d, const uint8_t *fired,
+                         const int32_t *last_spike, uint32_t tick,
+                         double reward) {
+    if (!d || !d->fired) return NEURO_E_BAD_ARG;
+    if (fired && fired != d->fired)
+        memcpy(d->fired, fired, (size_t)d->neuron_count);
+    if (last_spike && last_spike != d->last_spike)
+        memcpy(d->last_spike, last_spike,
+               (size_t)d->neuron_count * sizeof(int32_t));
+    d->tick = tick;
+    if (!d->train) return 0;
+
+    update_traces(d);
+    if (reward != 0.0) {
+        double err = reward - d->reward_baseline;
+        int rc = ndyn_apply_reward_error(d, err);
+        if (rc < 0) return rc;
+        update_baseline(d, reward);
+    }
+    return 0;
 }

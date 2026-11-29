@@ -14,6 +14,7 @@
 #include "neuro_decode.h"
 #include "neuro_sleep.h"
 #include "neuro_prim.h"
+#include "neuro_b3_state.h"
 
 /* ----------------------------------------------------------- frozen config */
 #define D_IN      16384u
@@ -46,6 +47,12 @@ _Static_assert(N_PAIRS == NEURO_B3_N_PAIRS, "NEURO_B3_N_PAIRS drift");
 _Static_assert(T_STEPS == NEURO_B3_T_STEPS, "NEURO_B3_T_STEPS drift");
 _Static_assert(K_WTA == NEURO_B3_K_WTA, "NEURO_B3_K_WTA drift");
 _Static_assert(N_LAB == NEURO_B3_N_LAB, "NEURO_B3_N_LAB drift");
+
+/* M7.3 侧车只服务这一固定配置。 */
+_Static_assert(N_PAIRS == NEURO_B3_STATE_N_PAIRS, "state n_pairs drift");
+_Static_assert(E_NEU == NEURO_B3_STATE_N_UNITS, "state n_units drift");
+_Static_assert(N_LAB == NEURO_B3_STATE_N_LAB, "state n_lab drift");
+_Static_assert(T_STEPS == NEURO_B3_STATE_T_STEPS, "state t_steps drift");
 
 uint32_t neuro_b3_abi_version(void) { return NEURO_B3_ABI_VERSION; }
 
@@ -894,7 +901,313 @@ static void b3_read_crcs(NeuroB3 *net, NeuroB3Metrics *m) {
     m->container_bytes = net->map.size;
 }
 
+/* ------------------------------------------------- M7.3 checkpoint state */
+
+typedef struct {
+    const char *ckpt_path;   /* 容器检查点目标；NULL = 不写 */
+    const char *state_path;  /* 配对侧车目标；NULL = 只写容器（M7.1 口径） */
+    const char *state_out;   /* DONE 终态侧车；NULL = 不写 */
+    uint32_t    at_stage;    /* NEURO_B3_STAGE_ONLINE / _SLEPT */
+} B3Ckpt;
+
+static int b3_state_snapshot(NeuroB3 *net, const NeuroB3Metrics *m,
+                             uint32_t stage, NeuroB3State *s) {
+    memset(s, 0, sizeof(*s));
+    s->stage = stage;
+    s->n_pairs = N_PAIRS;
+    s->n_units = E_NEU;
+    s->n_lab = N_LAB;
+    s->t_steps = T_STEPS;
+    s->seed[0] = net->map.header.seed.structure;
+    s->seed[1] = net->map.header.seed.weight;
+    s->seed[2] = net->map.header.seed.noise;
+    s->seed[3] = net->map.header.seed.trial_order;
+    s->stream[0] = net->st_structure;
+    s->stream[1] = net->st_weight;
+    s->stream[2] = net->st_noise;
+    s->stream[3] = net->st_eval;
+
+    const NeuroBlockEntry *e;
+    e = neuro_io_block(&net->map, NEURO_BLOCK_WEIGHT);
+    if (!e) return NEURO_E_BAD_BLOCK;
+    s->crc_weight = e->crc32;
+    e = neuro_io_block(&net->map, NEURO_BLOCK_MEMORY_SLOTS);
+    if (!e) return NEURO_E_BAD_BLOCK;
+    s->crc_slots = e->crc32;
+    e = neuro_io_block(&net->map, NEURO_BLOCK_DECODER_STATE);
+    if (!e) return NEURO_E_BAD_BLOCK;
+    s->crc_decoder = e->crc32;
+
+    s->container_bytes = net->map.size;
+    neuro_io_get_config_digest(&net->map, s->config_digest);
+
+    s->before = m->before;
+    s->ece_before = m->ece_before;
+    s->clean_before = m->clean_before;
+    s->mean_rate_top = m->mean_rate_top;
+    s->active_units = m->active_units;
+    s->temp_before = m->temp_before;
+    s->writes_online = m->writes_online;
+    s->writes_sleep = m->writes_sleep;
+    s->writes_refresh = m->writes_refresh;
+    memcpy(s->writes_round, m->writes_round, sizeof(s->writes_round));
+    return NEURO_OK;
+}
+
+static int b3_write_state(NeuroB3 *net, const NeuroB3Metrics *m,
+                          const char *path, uint32_t stage) {
+    NeuroB3State s;
+    int rc = b3_state_snapshot(net, m, stage, &s);
+    if (rc != NEURO_OK) return rc;
+    uint8_t *buf = NULL;
+    size_t len = 0;
+    rc = neuro_b3_state_encode(&s, &buf, &len);
+    if (rc == NEURO_OK) rc = neuro_b3_state_write(path, buf, len);
+    free(buf);
+    return rc;
+}
+
+/* 容器检查点 + 配对侧车：先复制容器，再写侧车；错配由恢复侧拒绝。 */
+static int b3_write_ckpt(const char *path, NeuroB3 *net,
+                         const NeuroB3Metrics *m, const char *ckpt_path,
+                         const char *state_path, uint32_t stage) {
+    NeuroB3State s;
+    int rc = b3_state_snapshot(net, m, stage, &s);
+    if (rc != NEURO_OK) return rc;
+    uint8_t *buf = NULL;
+    size_t len = 0;
+    rc = neuro_b3_state_encode(&s, &buf, &len);
+    if (rc == NEURO_OK) rc = neuro_checkpoint_write(path, ckpt_path, NULL);
+    if (rc == NEURO_OK) rc = neuro_b3_state_write(state_path, buf, len);
+    free(buf);
+    return rc;
+}
+
+/* 只读校验侧车与容器的绑定；不修改映射。 */
+static int b3_check_state(const NeuroMapped *map, const NeuroB3State *s) {
+    if (s->stage != NEURO_B3_STAGE_ONLINE && s->stage != NEURO_B3_STAGE_SLEPT)
+        return NEURO_E_UNSUPPORTED;
+    if (s->n_pairs != N_PAIRS || s->n_units != E_NEU ||
+        s->n_lab != N_LAB || s->t_steps != T_STEPS)
+        return NEURO_E_STATE_MISMATCH;
+    if (s->container_bytes != map->size) return NEURO_E_STATE_MISMATCH;
+    if (s->seed[0] != map->header.seed.structure ||
+        s->seed[1] != map->header.seed.weight ||
+        s->seed[2] != map->header.seed.noise ||
+        s->seed[3] != map->header.seed.trial_order)
+        return NEURO_E_STATE_MISMATCH;
+
+    uint8_t dg[8];
+    neuro_io_get_config_digest(map, dg);
+    if (memcmp(s->config_digest, dg, 8) != 0) return NEURO_E_STATE_MISMATCH;
+
+    const NeuroBlockEntry *e;
+    e = neuro_io_block(map, NEURO_BLOCK_WEIGHT);
+    if (!e || e->crc32 != s->crc_weight) return NEURO_E_STATE_MISMATCH;
+    e = neuro_io_block(map, NEURO_BLOCK_MEMORY_SLOTS);
+    if (!e || e->crc32 != s->crc_slots) return NEURO_E_STATE_MISMATCH;
+    e = neuro_io_block(map, NEURO_BLOCK_DECODER_STATE);
+    if (!e || e->crc32 != s->crc_decoder) return NEURO_E_STATE_MISMATCH;
+
+    uint64_t b7bytes = 0;
+    const void *b7 = neuro_io_block_data(map, NEURO_BLOCK_DECODER_STATE, &b7bytes);
+    if (!b7) return NEURO_E_BAD_BLOCK;
+    const float *idf = NULL, *rows = NULL;
+    float temp = 0.0f, ece = 0.0f;
+    uint32_t stage7 = 0, idf_applied = 0;
+    int rc = neuro_dec_load(b7, b7bytes, E_NEU, N_LAB, &idf, &rows, &temp, &ece,
+                            &stage7, &idf_applied);
+    if (rc != NEURO_OK) return rc;
+    if (stage7 != s->stage) return NEURO_E_STATE_MISMATCH;
+    if (s->stage == NEURO_B3_STAGE_ONLINE && idf_applied != 0)
+        return NEURO_E_STATE_MISMATCH;
+    if (s->stage == NEURO_B3_STAGE_SLEPT && idf_applied != 1)
+        return NEURO_E_STATE_MISMATCH;
+
+    uint64_t b6bytes = 0;
+    const void *b6 = neuro_io_block_data(map, NEURO_BLOCK_MEMORY_SLOTS, &b6bytes);
+    if (!b6) return NEURO_E_BAD_BLOCK;
+    const uint32_t *labels = NULL;
+    const float *codes = NULL;
+    uint32_t stage6 = 0;
+    rc = neuro_mem_load(b6, b6bytes, N_PAIRS, E_NEU, T_STEPS,
+                        &labels, &codes, &stage6);
+    if (rc != NEURO_OK) return rc;
+    if (stage6 != NEURO_B3_STAGE_ONLINE) return NEURO_E_STATE_MISMATCH;
+    return NEURO_OK;
+}
+
+/* M9.2：只读绑定校验，供代目录 latest() 选择有效代。 */
+int neuro_b3_state_bind_check(const char *container_path,
+                              const char *state_path) {
+    if (!container_path || !state_path) return NEURO_E_BAD_ARG;
+    NeuroMapped m;
+    int rc = neuro_io_open(container_path, &m, NEURO_MIN_RUNNER_VERSION, 0);
+    if (rc != NEURO_OK) return rc;
+    NeuroB3State s;
+    rc = neuro_b3_state_read(state_path, &s);
+    if (rc == NEURO_OK) rc = b3_check_state(&m, &s);
+    neuro_io_close(&m);
+    return rc;
+}
+
+/* ---------------------------------------------------- M7.3 phase helpers */
+
+/* 预睡：600 条校准选温度，200 条留出测 before。 */
+static int b3_pre_sleep(NeuroB3 *net, NeuroB3Metrics *m) {
+    float temp_b = 1.0f, ece_cal = 0.0f;
+    int rc = b3_make_eval(net, CALIB_TRIALS, 0.8f);
+    if (rc == NEURO_OK)
+        rc = neuro_dec_select_temp(net->eval_scores, net->eval_correct,
+                                   CALIB_TRIALS, N_LAB, &temp_b, &ece_cal);
+    if (rc == NEURO_OK) rc = b3_make_eval(net, HOLD_TRIALS, 0.8f);
+    if (rc != NEURO_OK) return rc;
+    m->temp_before = temp_b;
+    m->before = b3_eval_acc(net, HOLD_TRIALS);
+    m->ece_before = b3_eval_ece(net, HOLD_TRIALS, temp_b);
+    return NEURO_OK;
+}
+
+/* 睡眠重放 + idf；labels/codes 指向块 6，容器关闭前有效。 */
+static int b3_sleep_and_idf(NeuroB3 *net, NeuroB3Metrics *m,
+                            const uint32_t **labels_out, const float **codes_out) {
+    uint64_t b6bytes = 0;
+    const void *b6 = neuro_io_block_data(&net->map, NEURO_BLOCK_MEMORY_SLOTS, &b6bytes);
+    const uint32_t *labels = NULL;
+    const float *codes = NULL;
+    uint32_t stage = 0;
+    int rc = b6 ? neuro_mem_load(b6, b6bytes, N_PAIRS, E_NEU, T_STEPS,
+                                 &labels, &codes, &stage)
+                : NEURO_E_BAD_BLOCK;
+    if (rc != NEURO_OK) return rc;
+
+    NeuroSleepStat st;
+    rc = neuro_sleep_replay(net->w, N_LAB, E_NEU, codes, labels,
+                            N_PAIRS, REPLAY_ROUNDS, &st);
+    if (rc != NEURO_OK) return rc;
+    m->writes_sleep = st.writes;
+    memcpy(m->writes_round, st.writes_round, sizeof(m->writes_round));
+
+    neuro_dec_idf_apply(net->w, N_LAB, E_NEU, codes, N_PAIRS, net->idf);
+    *labels_out = labels;
+    *codes_out = codes;
+    return NEURO_OK;
+}
+
+/* 睡后：600 条校准选温度，200 条留出测 after；并用干净全表算 clean_after。 */
+static int b3_post_sleep(NeuroB3 *net, NeuroB3Metrics *m,
+                         const uint32_t *labels, const float *codes) {
+    float temp_a = 1.0f, ece_cal2 = 0.0f;
+    int rc = b3_make_eval(net, CALIB_TRIALS, 0.8f);
+    if (rc == NEURO_OK)
+        rc = neuro_dec_select_temp(net->eval_scores, net->eval_correct,
+                                   CALIB_TRIALS, N_LAB, &temp_a, &ece_cal2);
+    if (rc == NEURO_OK) rc = b3_make_eval(net, HOLD_TRIALS, 0.8f);
+    if (rc != NEURO_OK) return rc;
+    m->temp_after = temp_a;
+    m->after = b3_eval_acc(net, HOLD_TRIALS);
+    m->ece_after = b3_eval_ece(net, HOLD_TRIALS, temp_a);
+
+    double tmp_acc = 0.0;
+    b3_clean_stats(net, codes, labels, &tmp_acc, NULL, NULL);
+    m->clean_after = tmp_acc;
+    return NEURO_OK;
+}
+
+/* 干扰 -> 复诵 -> 干扰后留出；写数与阶段在此收尾。 */
+static int b3_finish(NeuroB3 *net, NeuroB3Metrics *m,
+                     const uint32_t *labels, const float *codes) {
+    double tmp_acc = 0.0;
+    int rc = b3_interference(net);
+    if (rc != NEURO_OK) return rc;
+    b3_clean_stats(net, codes, labels, &tmp_acc, NULL, NULL);
+    m->clean_inter = tmp_acc;
+
+    uint32_t writes_refresh = 0;
+    rc = neuro_sleep_refresh(net->w, N_LAB, E_NEU, codes, labels,
+                             N_PAIRS, REFRESH_ROUNDS, &writes_refresh);
+    if (rc != NEURO_OK) return rc;
+    m->writes_refresh = writes_refresh;
+    b3_clean_stats(net, codes, labels, &tmp_acc, NULL, NULL);
+    m->clean_inter = tmp_acc;
+
+    rc = b3_make_eval(net, HOLD_TRIALS, 0.8f);
+    if (rc != NEURO_OK) return rc;
+    m->noisy_inter = b3_eval_acc(net, HOLD_TRIALS);
+
+    m->writes_total = m->writes_online + m->writes_sleep + m->writes_refresh;
+    m->stage = NEURO_B3_STAGE_DONE;
+    return NEURO_OK;
+}
+
+/* 在线之后的完整流水线；ck 为 NULL 或 at_stage 不匹配时不写检查点。 */
+static int b3_run_after_online(NeuroB3 *net, const char *path,
+                               const B3Ckpt *ck, int online_only,
+                               NeuroB3Metrics *m) {
+    int rc = b3_online(net, m);
+    if (rc == NEURO_OK) rc = b3_write_slots(net, m);
+    if (rc == NEURO_OK)
+        rc = b3_sync_w(net, 0.0f, 0.0f, NEURO_B3_STAGE_ONLINE, 0);
+    if (rc != NEURO_OK) return rc;
+
+    if (ck && ck->ckpt_path && ck->at_stage == NEURO_B3_STAGE_ONLINE) {
+        rc = ck->state_path
+                 ? b3_write_ckpt(path, net, m, ck->ckpt_path, ck->state_path,
+                                 NEURO_B3_STAGE_ONLINE)
+                 : neuro_checkpoint_write(path, ck->ckpt_path, NULL);
+        if (rc != NEURO_OK) return rc;
+    }
+
+    if (online_only) {
+        m->stage = NEURO_B3_STAGE_ONLINE;
+        b3_read_crcs(net, m);
+        return NEURO_OK;
+    }
+
+    rc = b3_pre_sleep(net, m);
+    if (rc != NEURO_OK) return rc;
+
+    const uint32_t *labels = NULL;
+    const float *codes = NULL;
+    rc = b3_sleep_and_idf(net, m, &labels, &codes);
+    if (rc != NEURO_OK) return rc;
+
+    if (ck && ck->ckpt_path && ck->at_stage == NEURO_B3_STAGE_SLEPT) {
+        rc = b3_sync_w(net, 0.0f, 0.0f, NEURO_B3_STAGE_SLEPT, 1);
+        if (rc == NEURO_OK)
+            rc = b3_write_ckpt(path, net, m, ck->ckpt_path, ck->state_path,
+                               NEURO_B3_STAGE_SLEPT);
+        if (rc != NEURO_OK) return rc;
+    }
+
+    rc = b3_post_sleep(net, m, labels, codes);
+    if (rc == NEURO_OK) rc = b3_finish(net, m, labels, codes);
+    if (rc != NEURO_OK) return rc;
+
+    rc = b3_sync_w(net, m->temp_after, m->ece_after, NEURO_B3_STAGE_DONE, 1);
+    if (rc != NEURO_OK) return rc;
+    b3_read_crcs(net, m);
+    if (ck && ck->state_out)
+        rc = b3_write_state(net, m, ck->state_out, NEURO_B3_STAGE_DONE);
+    return rc;
+}
+
 /* ------------------------------------------------------------ main flows */
+
+/* ------------------------------------------------------------ slots load */
+
+static int b3_slots_load(NeuroB3 *net, const uint32_t **labels_out,
+                         const float **codes_out) {
+    uint64_t bytes = 0;
+    const void *b6 = neuro_io_block_data(&net->map, NEURO_BLOCK_MEMORY_SLOTS, &bytes);
+    if (!b6) return NEURO_E_BAD_BLOCK;
+    uint32_t stage = 0;
+    int rc = neuro_mem_load(b6, bytes, N_PAIRS, E_NEU, T_STEPS,
+                            labels_out, codes_out, &stage);
+    if (rc != NEURO_OK) return rc;
+    if (stage != NEURO_B3_STAGE_ONLINE) return NEURO_E_STATE_MISMATCH;
+    return NEURO_OK;
+}
 
 int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
                  NeuroB3Metrics *m) {
@@ -909,95 +1222,104 @@ int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
     rc = b3_init_net(&net);
     if (rc != NEURO_OK) { b3_free(&net); return rc; }
 
-    rc = b3_online(&net, m);
-    if (rc == NEURO_OK) rc = b3_write_slots(&net, m);
-    if (rc == NEURO_OK)
-        rc = b3_sync_w(&net, 0.0f, 0.0f, NEURO_B3_STAGE_ONLINE, 0);
-    if (rc == NEURO_OK && ckpt_path)
-        rc = neuro_checkpoint_write(path, ckpt_path, NULL);
+    B3Ckpt ck;
+    memset(&ck, 0, sizeof(ck));
+    ck.ckpt_path = ckpt_path;
+    ck.at_stage = NEURO_B3_STAGE_ONLINE;
+
+    rc = b3_run_after_online(&net, path, &ck, online_only, m);
     if (rc != NEURO_OK) { b3_free(&net); return rc; }
-
-    if (online_only) {
-        m->stage = NEURO_B3_STAGE_ONLINE;
-        b3_read_crcs(&net, m);
-        b3_free(&net);
-        return NEURO_OK;
-    }
-
-    /* 睡前：600 条校准选温度，200 条留出测 before。 */
-    float temp_b = 1.0f, ece_cal = 0.0f;
-    rc = b3_make_eval(&net, CALIB_TRIALS, 0.8f);
-    if (rc == NEURO_OK)
-        rc = neuro_dec_select_temp(net.eval_scores, net.eval_correct,
-                                   CALIB_TRIALS, N_LAB, &temp_b, &ece_cal);
-    if (rc == NEURO_OK) rc = b3_make_eval(&net, HOLD_TRIALS, 0.8f);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    m->temp_before = temp_b;
-    m->before = b3_eval_acc(&net, HOLD_TRIALS);
-    m->ece_before = b3_eval_ece(&net, HOLD_TRIALS, temp_b);
-
-    /* 睡眠重放 + idf。 */
-    uint64_t b6bytes = 0;
-    const void *b6 = neuro_io_block_data(&net.map, NEURO_BLOCK_MEMORY_SLOTS, &b6bytes);
-    const uint32_t *labels = NULL;
-    const float *codes = NULL;
-    uint32_t stage = 0;
-    rc = b6 ? neuro_mem_load(b6, b6bytes, N_PAIRS, E_NEU, T_STEPS,
-                             &labels, &codes, &stage)
-            : NEURO_E_BAD_BLOCK;
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-
-    NeuroSleepStat st;
-    rc = neuro_sleep_replay(net.w, N_LAB, E_NEU, codes, labels,
-                            N_PAIRS, REPLAY_ROUNDS, &st);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    m->writes_sleep = st.writes;
-    memcpy(m->writes_round, st.writes_round, sizeof(m->writes_round));
-
-    neuro_dec_idf_apply(net.w, N_LAB, E_NEU, codes, N_PAIRS, net.idf);
-
-    /* 睡后：600 条校准选温度，200 条留出测 after。 */
-    float temp_a = 1.0f, ece_cal2 = 0.0f;
-    rc = b3_make_eval(&net, CALIB_TRIALS, 0.8f);
-    if (rc == NEURO_OK)
-        rc = neuro_dec_select_temp(net.eval_scores, net.eval_correct,
-                                   CALIB_TRIALS, N_LAB, &temp_a, &ece_cal2);
-    if (rc == NEURO_OK) rc = b3_make_eval(&net, HOLD_TRIALS, 0.8f);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    m->temp_after = temp_a;
-    m->after = b3_eval_acc(&net, HOLD_TRIALS);
-    m->ece_after = b3_eval_ece(&net, HOLD_TRIALS, temp_a);
-
-    double tmp_acc = 0.0;
-    b3_clean_stats(&net, codes, labels, &tmp_acc, NULL, NULL);
-    m->clean_after = tmp_acc;
-
-    /* 干扰 + 复诵 + 干扰后留出。 */
-    rc = b3_interference(&net);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    b3_clean_stats(&net, codes, labels, &tmp_acc, NULL, NULL);
-    m->clean_inter = tmp_acc;
-
-    uint32_t writes_refresh = 0;
-    rc = neuro_sleep_refresh(net.w, N_LAB, E_NEU, codes, labels,
-                             N_PAIRS, REFRESH_ROUNDS, &writes_refresh);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    m->writes_refresh = writes_refresh;
-    b3_clean_stats(&net, codes, labels, &tmp_acc, NULL, NULL);
-    m->clean_inter = tmp_acc;
-
-    rc = b3_make_eval(&net, HOLD_TRIALS, 0.8f);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    m->noisy_inter = b3_eval_acc(&net, HOLD_TRIALS);
-
-    m->writes_total = m->writes_online + m->writes_sleep + m->writes_refresh;
-    m->stage = NEURO_B3_STAGE_DONE;
-
-    rc = b3_sync_w(&net, temp_a, m->ece_after, NEURO_B3_STAGE_DONE, 1);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
-    b3_read_crcs(&net, m);
     b3_free(&net);
     return NEURO_OK;
+}
+
+int neuro_b3_run_ckpt(const char *path, const char *ckpt_path,
+                      const char *state_path, const char *state_out,
+                      uint32_t at_stage, NeuroB3Metrics *m) {
+    if (!path || !ckpt_path || !state_path || !m) return NEURO_E_BAD_ARG;
+    if (at_stage != NEURO_B3_STAGE_ONLINE && at_stage != NEURO_B3_STAGE_SLEPT)
+        return NEURO_E_BAD_ARG;
+    memset(m, 0, sizeof(*m));
+    m->abi_version = NEURO_B3_ABI_VERSION;
+    m->n_pairs = N_PAIRS;
+
+    NeuroB3 net;
+    int rc = b3_open(&net, path, 1);
+    if (rc != NEURO_OK) return rc;
+    rc = b3_init_net(&net);
+    if (rc != NEURO_OK) { b3_free(&net); return rc; }
+
+    B3Ckpt ck;
+    memset(&ck, 0, sizeof(ck));
+    ck.ckpt_path = ckpt_path;
+    ck.state_path = state_path;
+    ck.state_out = state_out;
+    ck.at_stage = at_stage;
+
+    rc = b3_run_after_online(&net, path, &ck, 0, m);
+    if (rc != NEURO_OK) { b3_free(&net); return rc; }
+    b3_free(&net);
+    return NEURO_OK;
+}
+
+int neuro_b3_resume_state(const char *path, const char *state_path,
+                          const char *state_out, NeuroB3Metrics *m) {
+    if (!path || !state_path || !m) return NEURO_E_BAD_ARG;
+    memset(m, 0, sizeof(*m));
+    m->abi_version = NEURO_B3_ABI_VERSION;
+    m->n_pairs = N_PAIRS;
+
+    NeuroB3 net;
+    int rc = b3_open(&net, path, 1);
+    if (rc != NEURO_OK) return rc;
+
+    /* 先只读核对侧车与容器的绑定，再初始化运行体；不符时不写映射。 */
+    NeuroB3State s;
+    rc = neuro_b3_state_read(state_path, &s);
+    if (rc == NEURO_OK) rc = b3_check_state(&net.map, &s);
+    if (rc != NEURO_OK) { b3_free(&net); return rc; }
+
+    rc = b3_init_net(&net);
+    if (rc != NEURO_OK) { b3_free(&net); return rc; }
+
+    /* structure/weight 由 init 重建，必须与侧车一致；noise/trial_order 直接采用。 */
+    if (net.st_structure != s.stream[0] || net.st_weight != s.stream[1]) {
+        b3_free(&net);
+        return NEURO_E_STATE_MISMATCH;
+    }
+    net.st_noise = s.stream[2];
+    net.st_eval = s.stream[3];
+
+    m->before = s.before;
+    m->ece_before = s.ece_before;
+    m->clean_before = s.clean_before;
+    m->mean_rate_top = s.mean_rate_top;
+    m->active_units = s.active_units;
+    m->temp_before = s.temp_before;
+    m->writes_online = s.writes_online;
+    m->writes_sleep = s.writes_sleep;
+    m->writes_refresh = s.writes_refresh;
+    memcpy(m->writes_round, s.writes_round, sizeof(m->writes_round));
+
+    const uint32_t *labels = NULL;
+    const float *codes = NULL;
+    rc = b3_slots_load(&net, &labels, &codes);
+    if (rc != NEURO_OK) { b3_free(&net); return rc; }
+
+    if (s.stage == NEURO_B3_STAGE_ONLINE) {
+        rc = b3_pre_sleep(&net, m);
+        if (rc == NEURO_OK) rc = b3_sleep_and_idf(&net, m, &labels, &codes);
+    }
+    if (rc == NEURO_OK) rc = b3_post_sleep(&net, m, labels, codes);
+    if (rc == NEURO_OK) rc = b3_finish(&net, m, labels, codes);
+    if (rc == NEURO_OK)
+        rc = b3_sync_w(&net, m->temp_after, m->ece_after, NEURO_B3_STAGE_DONE, 1);
+    if (rc == NEURO_OK) {
+        b3_read_crcs(&net, m);
+        if (state_out) rc = b3_write_state(&net, m, state_out, NEURO_B3_STAGE_DONE);
+    }
+    b3_free(&net);
+    return rc;
 }
 
 int neuro_b3_resume(const char *path, NeuroB3Metrics *m) {

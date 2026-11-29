@@ -47,6 +47,7 @@ $exe = Join-Path $Work 'b3_m71.exe'
     (Join-Path $Rt 'neuro_decode.c') `
     (Join-Path $Rt 'neuro_sleep.c') `
     (Join-Path $Rt 'neuro_prim.c') `
+    (Join-Path $Rt 'neuro_b3_state.c') `
     (Join-Path $Core 'neuro_io.c') `
     (Join-Path $Core 'seed_bundle.c') `
     (Join-Path $Core 'config_digest.c') `
@@ -64,8 +65,9 @@ $types = @($ins | Where-Object { $_ -match 'INFO block type=' } | ForEach-Object
     [int]([regex]::Match($_, 'type=(\d+)').Groups[1].Value) })
 $types = @($types | Sort-Object)
 Assert (($types -join ',') -eq '2,3,6,7,9') "unexpected block types: $($types -join ',')"
-$gitRef = & git -C $Root status --porcelain -- ref/b3 2>$null
-Assert ([string]::IsNullOrWhiteSpace(($gitRef -join ''))) 'ref/b3/*.py modified'
+# 只锁定 M7.1 的 Python 参考实现；S1 对 primitive_chain.py 的改动不影响 B3 口径。
+$gitRef = & git -C $Root status --porcelain -- ref/b3/spiking_dialogue.py 2>$null
+Assert ([string]::IsNullOrWhiteSpace(($gitRef -join ''))) 'ref/b3/spiking_dialogue.py modified'
 
 Write-Host '==> A3 determinism (same seed, two independent processes)' -ForegroundColor Cyan
 $c1 = Join-Path $Work 'c1.neuro'

@@ -134,6 +134,10 @@ int  neuro_delta_append_value(const char *path, uint32_t tick,
 int  neuro_delta_load(const char *path, NeuroDeltaFile *out);
 void neuro_delta_free(NeuroDeltaFile *f);
 uint32_t neuro_delta_record_crc(const NeuroDeltaRecord *rec);
+/* M9.2：折叠块 3 的重复更新（同 offset/size 保留首个 old、末个 new、首个 tick），
+ * 净零更新丢弃；块 4/5 记录按原序保留。temp→fsync→rename，失败不动原文件。 */
+int neuro_delta_compact(const char *path, uint32_t *before_out,
+                        uint32_t *after_out);
 
 /* Resolve a block type to its writable bytes. NULL => block unavailable. */
 typedef uint8_t *(*NeuroBlockResolver)(void *ctx, uint32_t block_type,

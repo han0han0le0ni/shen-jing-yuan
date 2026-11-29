@@ -75,6 +75,7 @@ Invoke-Gcc @('-O2','-Wall','-Wextra','-std=c11','-I',$Core,'-I',$Rt,
     (Join-Path $Rt 'neuro_decode.c'),
     (Join-Path $Rt 'neuro_sleep.c'),
     (Join-Path $Rt 'neuro_prim.c'),
+    (Join-Path $Rt 'neuro_b3_state.c'),
     (Join-Path $Core 'neuro_io.c'),
     (Join-Path $Core 'seed_bundle.c'),
     (Join-Path $Core 'config_digest.c'),
@@ -195,8 +196,9 @@ Write-Host ("  b3_play.c write API mentions = {0}" -f $srcLeaks.Count)
 Assert ($srcLeaks.Count -eq 0) "b3_play.c references write API: $($srcLeaks -join ', ')"
 
 Write-Host '==> B6 ref/b3 untouched' -ForegroundColor DarkGray
-$gitRef = & git -C $Root status --porcelain -- ref/b3 2>$null
-Assert ([string]::IsNullOrWhiteSpace(($gitRef -join ''))) 'ref/b3/*.py modified'
+# 只锁定 B3 参考实现；S1 的 primitive_chain.py 改动不影响 M7.2 的 ABI。
+$gitRef = & git -C $Root status --porcelain -- ref/b3/spiking_dialogue.py 2>$null
+Assert ([string]::IsNullOrWhiteSpace(($gitRef -join ''))) 'ref/b3/spiking_dialogue.py modified'
 
 Write-Host ''
 Write-Host '==> M7.2 PASS' -ForegroundColor Green

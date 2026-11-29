@@ -27,6 +27,15 @@
 
 /* ------------------------------------------------------------------- CRC */
 
+/* M9.1：崩溃注入点。仅在 NEURO_FAULT 精确匹配时强杀，默认路径行为不变。 */
+static void m9_fault(const char *point) {
+    const char *v = getenv("NEURO_FAULT");
+    if (v && strcmp(v, point) == 0) {
+        fflush(NULL);
+        _exit(137);
+    }
+}
+
 static uint32_t g_crc_table[256];
 static int      g_crc_ready = 0;
 
@@ -370,6 +379,7 @@ static int copy_file_atomic(const char *src, const char *dst, uint32_t *crc_out)
     }
     if (fclose(out) != 0) ok = 0;
 
+    if (ok) m9_fault("ckpt_after_temp");
     if (ok) {
 #ifdef _WIN32
         if (!MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -378,6 +388,7 @@ static int copy_file_atomic(const char *src, const char *dst, uint32_t *crc_out)
         if (rename(tmp, dst) != 0) ok = 0;
 #endif
     }
+    if (ok) m9_fault("ckpt_after_rename");
     if (!ok) remove(tmp);
     free(tmp);
     if (!ok) return NEURO_E_CHECKPOINT;
@@ -553,6 +564,140 @@ void neuro_delta_free(NeuroDeltaFile *f) {
     if (!f) return;
     free(f->records);
     memset(f, 0, sizeof(*f));
+}
+
+typedef struct {
+    uint64_t off;
+    uint32_t size;
+    uint32_t idx;
+} DeltaKey;
+
+static int delta_key_cmp(const void *pa, const void *pb) {
+    const DeltaKey *a = (const DeltaKey *)pa;
+    const DeltaKey *b = (const DeltaKey *)pb;
+    if (a->off != b->off) return a->off < b->off ? -1 : 1;
+    if (a->size != b->size) return a->size < b->size ? -1 : 1;
+    return a->idx < b->idx ? -1 : (a->idx > b->idx ? 1 : 0);
+}
+
+int neuro_delta_compact(const char *path, uint32_t *before_out,
+                        uint32_t *after_out) {
+    if (!path) return NEURO_E_BAD_ARG;
+    NeuroDeltaFile df;
+    int rc = neuro_delta_load(path, &df);
+    if (rc != NEURO_OK) return rc;
+
+    size_t nw = 0;
+    for (size_t i = 0; i < df.count; i++) {
+        const NeuroDeltaRecord *r = &df.records[i];
+        if (r->block_type == NEURO_BLOCK_WEIGHT &&
+            (r->value_size == 1 || r->value_size == 2 ||
+             r->value_size == 4 || r->value_size == 8))
+            nw++;
+    }
+
+    DeltaKey *keys = NULL;
+    NeuroDeltaRecord *out = NULL;
+    size_t on = 0;
+    if (nw) {
+        keys = (DeltaKey *)malloc(nw * sizeof(DeltaKey));
+        if (!keys) { neuro_delta_free(&df); return NEURO_E_IO; }
+        size_t k = 0;
+        for (size_t i = 0; i < df.count; i++) {
+            const NeuroDeltaRecord *r = &df.records[i];
+            if (r->block_type != NEURO_BLOCK_WEIGHT) continue;
+            if (r->value_size != 1 && r->value_size != 2 &&
+                r->value_size != 4 && r->value_size != 8) continue;
+            keys[k].off = r->offset;
+            keys[k].size = r->value_size;
+            keys[k].idx = (uint32_t)i;
+            k++;
+        }
+        qsort(keys, nw, sizeof(DeltaKey), delta_key_cmp);
+    }
+
+    out = (NeuroDeltaRecord *)malloc((df.count ? df.count : 1) *
+                                     sizeof(NeuroDeltaRecord));
+    if (!out) { free(keys); neuro_delta_free(&df); return NEURO_E_IO; }
+
+    /* 非权重记录按原序保留（逆放会跳过块 4/5）。 */
+    for (size_t i = 0; i < df.count; i++) {
+        const NeuroDeltaRecord *r = &df.records[i];
+        if (r->block_type == NEURO_BLOCK_WEIGHT &&
+            (r->value_size == 1 || r->value_size == 2 ||
+             r->value_size == 4 || r->value_size == 8))
+            continue;
+        out[on++] = *r;
+    }
+
+    /* 同一 (offset,size) 折叠为（首个 old，末个 new）；净零丢弃。 */
+    for (size_t i = 0; i < nw; ) {
+        size_t j = i + 1;
+        while (j < nw && keys[j].off == keys[i].off &&
+               keys[j].size == keys[i].size)
+            j++;
+        const NeuroDeltaRecord *first = &df.records[keys[i].idx];
+        const NeuroDeltaRecord *last = &df.records[keys[j - 1].idx];
+        if (memcmp(first->old_value, last->new_value,
+                   first->value_size) != 0) {
+            NeuroDeltaRecord nr;
+            memset(&nr, 0, sizeof(nr));
+            nr.tick = first->tick;
+            nr.block_type = NEURO_BLOCK_WEIGHT;
+            nr.offset = first->offset;
+            nr.value_size = first->value_size;
+            memcpy(nr.old_value, first->old_value, first->value_size);
+            memcpy(nr.new_value, last->new_value, first->value_size);
+            out[on++] = nr;
+        }
+        i = j;
+    }
+
+    size_t tlen = strlen(path) + 5;
+    char *tmp = (char *)malloc(tlen);
+    if (!tmp) { free(out); free(keys); neuro_delta_free(&df); return NEURO_E_IO; }
+    snprintf(tmp, tlen, "%s.tmp", path);
+
+    FILE *f = fopen(tmp, "wb");
+    if (!f) { free(tmp); free(out); free(keys); neuro_delta_free(&df); return NEURO_E_IO; }
+
+    int ok = 1;
+    NeuroDeltaHeader oh = df.header;
+    oh.record_count = (uint32_t)on;
+    oh.reserved = 0;
+    if (fwrite(&oh, sizeof(oh), 1, f) != 1) ok = 0;
+    for (size_t i = 0; ok && i < on; i++) {
+        NeuroDeltaRecord r = out[i];
+        r.crc32 = neuro_delta_record_crc(&r);
+        if (fwrite(&r, sizeof(r), 1, f) != 1) ok = 0;
+    }
+    if (ok && fflush(f) != 0) ok = 0;
+#ifdef _WIN32
+    if (ok && _commit(_fileno(f)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(f)) != 0) ok = 0;
+#endif
+    if (fclose(f) != 0) ok = 0;
+
+    if (ok) m9_fault("delta_after_temp");
+    if (ok) {
+#ifdef _WIN32
+        if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            ok = 0;
+#else
+        if (rename(tmp, path) != 0) ok = 0;
+#endif
+    }
+    if (ok) m9_fault("delta_after_rename");
+    if (!ok) remove(tmp);
+
+    free(tmp);
+    if (before_out) *before_out = (uint32_t)df.count;
+    if (after_out) *after_out = (uint32_t)on;
+    free(out);
+    free(keys);
+    neuro_delta_free(&df);
+    return ok ? NEURO_OK : NEURO_E_IO;
 }
 
 int neuro_delta_reverse_apply(NeuroBlockResolver resolve, void *ctx,

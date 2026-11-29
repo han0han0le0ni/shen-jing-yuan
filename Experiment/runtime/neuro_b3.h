@@ -55,6 +55,22 @@ int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
 /* 从 stage=online 的检查点恢复，完成睡眠 + idf + 校准 + 评估。 */
 int neuro_b3_resume(const char *path, NeuroB3Metrics *m);
 
+/* M7.3：跑完整流水线，在 at_stage（NEURO_B3_STAGE_ONLINE=1 /
+ * NEURO_B3_STAGE_SLEPT=2）写容器 + 侧车检查点，随后继续跑到 DONE。
+ * state_out 非空时在 DONE 再写一份终态侧车（验收对比用，不参与计算）。 */
+int neuro_b3_run_ckpt(const char *path, const char *ckpt_path,
+                      const char *state_path, const char *state_out,
+                      uint32_t at_stage, NeuroB3Metrics *m);
+
+/* M7.3：从检查点容器 + 配对侧车恢复并继续到 DONE。
+ * stage=online 从预睡评估开始；stage=slept 从睡后校准开始；其余拒绝。 */
+int neuro_b3_resume_state(const char *path, const char *state_path,
+                          const char *state_out, NeuroB3Metrics *m);
+
+/* M9.2：只读校验容器与侧车是否同代（等价于 resume 的绑定检查，不修改文件）。 */
+int neuro_b3_state_bind_check(const char *container_path,
+                              const char *state_path);
+
 /* M7.2：返回 NEURO_B3_ABI_VERSION。 */
 uint32_t neuro_b3_abi_version(void);
 
