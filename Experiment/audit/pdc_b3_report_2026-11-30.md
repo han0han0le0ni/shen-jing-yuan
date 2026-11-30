@@ -17,7 +17,7 @@
 | 基线 | `main@31e1330`（v1.163） |
 | 分支 | `feat/pdc-b3` |
 | 提交 | `12bf114` 预注册；`aa3b7a8` 实现；后续提交为验收脚本加固与本报告 |
-| 改动文件 | `runtime/neuro_b3.c`、`runtime/neuro_b3.h`（追加）、新增 `runtime/neuro_b3_pdc.{h,c}`、新增 `tests/pdc_b3.c`、新增 `build_pdc_b3.ps1`、`audit/pdc_b3_*` |
+| 改动文件 | `runtime/neuro_b3.c`、`runtime/neuro_b3.h`（追加）、新增 `runtime/neuro_b3_pdc.{h,c}`、新增 `tests/pdc_b3.c`、新增 `build_pdc_b3.ps1`、`audit/pdc_b3_*`；`tools/b3_m71.c` 恢复为基线（移除 main 上被取代的旧 opt-in PDc 开关） |
 
 冻结项零改动：`core/*`、`ref/b3/*`、`brain_b2/*`、`host_b2/*`；6 个冻结哈希不变；
 `format_version=1`、块类型 {2,3,6,7,9}、头部布局、`NeuroB3Metrics` 布局均不变；
@@ -57,7 +57,11 @@
 | Q3 | PASS | 300 组计数向量（全 0/全 40/单点/随机）下，`neuro_b3_pdc_decode` 与 `core/decode_pdc.h`、`neuro_pdc_rt_decode_counts` 的后验 `memcmp` 逐位相等（`mismatch_core=0`、`mismatch_rt=0`） |
 | Q4 | PASS | 600 试次 × 8192 单元 `bad_counts=0`、计数值全等；容差边界（5e-5 不报、5e-4 报）与上界 41 越界（报 1）均符合 D3 |
 | Q5 | PASS | 同 seed 2001 两份容器分别 `shadow=0/1`：容器 SHA-256 相同（`1F3EBBDDD380950C…`），全部 `NeuroB3Metrics` 字段相同；`calls=5`、`trials=[600,200,600,200,200]`、`bad_counts=0`；差异只在 `NeuroB3PdcMetrics` |
-| Q6 | PASS | M0/M5/M5b/M5c/M6-prep/M6-txn 全 PASS；M7.2 PASS；PDc 运行时 PASS；`build_pdc.ps1` P6 scoped status=0；6 个冻结哈希不变；提交范围内改动为 7 个源文件 + 本报告，全部在 allowlist |
+| Q6 | PASS | M0/M5/M5b/M5c/M6-prep/M6-txn 全 PASS；M7.2 PASS；PDc 运行时 PASS；`build_pdc.ps1` P6 scoped status=0；6 个冻结哈希不变；提交范围内改动（含预注册与本报告）全部在 allowlist |
+
+> 合并说明：`origin/main` 上曾有一版 opt-in PDc 读出（`03ead28`），与本实现同文件冲突。经确认以本分支
+> 的 shadow 旁路为准：冲突文件取本实现，`tools/b3_m71.c` 恢复为基线以移除旧开关。该取代是 `tools/b3_m71.c`
+> 出现在改动面的唯一原因；默认路径与既有回归口径未变。
 
 单测汇总：`CHECKS 30 FAIL 0`。
 

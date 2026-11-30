@@ -61,7 +61,9 @@ Assert ($base -match '^[0-9a-f]{40}$') ("cannot resolve merge-base main..HEAD: r
 $diffText = (& git -C $Root diff --name-only $base HEAD | Out-String)
 $diff = @($diffText -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 Assert ($diff.Count -ge 1) 'no committed changes vs main; run this on feat/pdc-b3 before merge'
-$allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*)$'
+$allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*|tools/b3_m71\.c)$'
+# tools/b3_m71.c 恢复为基线：main 上旧的 opt-in PDc 开关被本 shadow 实现取代，
+# 该文件改动是取代旧实现的必要结果。
 $unexpected = @()
 foreach ($p in $diff) {
     $norm = ($p.Trim() -replace '\\','/')
