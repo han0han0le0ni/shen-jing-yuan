@@ -157,7 +157,9 @@ Assert ($rc -eq 0 -and @($o | Where-Object { $_ -match 'PDc runtime PASS' }).Cou
 
 Write-Host '==> Q6 change surface allowlist' -ForegroundColor Cyan
 # 已提交范围内的改动必须只落在预注册允许的文件上。
-$diff = @(& git -C $Root diff --name-only main...HEAD 2>$null)
+$diffRaw = @(& git -C $Root diff --name-only main...HEAD 2>$null)
+$diff = @($diffRaw | ForEach-Object { $_ -split "`r?`n" } |
+          Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 $allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*)$'
 $unexpected = @()
 foreach ($p in $diff) {
@@ -165,11 +167,14 @@ foreach ($p in $diff) {
     if ([string]::IsNullOrWhiteSpace($norm)) { continue }
     if ($norm -notmatch $allowed) { $unexpected += $norm }
 }
-Write-Host ("  committed changes = {0}, unexpected = {1}" -f @($diff).Count, $unexpected.Count)
+Write-Host ("  committed changes = {0}, unexpected = {1}" -f $diff.Count, $unexpected.Count)
+foreach ($p in $diff) { Write-Host ("    {0}" -f $p.Trim()) }
 Assert ($unexpected.Count -eq 0) ("unexpected committed change: " + ($unexpected -join ' | '))
 
 # 工作区在 core/runtime/tests 下除允许文件外不得有改动或新增。
-$scoped = @(& git -C $Root status --porcelain -- core runtime tests ref/b3/spiking_dialogue.py brain_b2 host_b2 2>$null)
+$scopedRaw = @(& git -C $Root status --porcelain -- core runtime tests ref/b3/spiking_dialogue.py brain_b2 host_b2 2>$null)
+$scoped = @($scopedRaw | ForEach-Object { $_ -split "`r?`n" } |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 $scopedBad = @()
 foreach ($line in $scoped) {
     $norm = ($line.Trim() -replace '\\','/')
