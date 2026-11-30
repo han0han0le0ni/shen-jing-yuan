@@ -18,11 +18,16 @@ import hashlib
 import json
 import random
 import sys
+import time
 from pathlib import Path
 
 import torch as th
 
 END = 6
+# S1b explicit-state-machine arms (see audit/s1b_fsm_prereg_2026-11-29.md).
+FSM_BUFFERS = ("fsm_oracle", "fsm_assoc")
+STATE_SEED_OFFSET = 100000
+STATE_K = 64
 # (pre, post); states 1..5 and END
 EDGES: list[tuple[int, int]] = [
     (1, 2), (2, 3), (3, 4), (4, 5), (5, END),
@@ -111,6 +116,112 @@ def goal_bias(edges: list[tuple[int, int]], end: int, lam_d: float) -> th.Tensor
     return -lam_d * th.tensor([norm[e[1]] for e in edges])
 
 
+def _run_fsm(seed: int, chains: int, dim: int, k: int, n_prim: int, buffer: str,
+             edges: list[tuple[int, int]], end: int, succ: list[list[int]],
+             pats: th.Tensor, py_rng: random.Random, horizon: int) -> list[dict]:
+    """S1b arms: explicit state slot s drives candidate set and selection.
+
+    Both arms use the same three associative matrices; only the source of the
+    candidate set differs (real pre vs. decoded pre). State signatures use an
+    independent generator so the primitive-signature RNG stream is untouched.
+    """
+    n = len(edges)
+    state_values = sorted({pre for pre, _ in edges} | {post for _, post in edges})
+    st_idx = {sv: i for i, sv in enumerate(state_values)}
+    n_states = len(state_values)
+
+    state_gen = th.Generator().manual_seed(seed + STATE_SEED_OFFSET)
+    state_pats = make_patterns(n_states, dim, STATE_K, state_gen)
+
+    w_pre = th.zeros(dim, dim)
+    w_post = th.zeros(dim, dim)
+    w_out = th.zeros(dim, dim)
+    for p, (pre, post) in enumerate(edges):
+        w_pre += th.outer(state_pats[st_idx[pre]], pats[p]) / k
+        w_post += th.outer(state_pats[st_idx[post]], pats[p]) / k
+    for sv in state_values:
+        outs = [p for p, e in enumerate(edges) if e[0] == sv]
+        if not outs:
+            continue
+        w_out += th.outer(pats[outs].mean(dim=0), state_pats[st_idx[sv]]) / k
+
+    # Retrieval tables (deterministic, no RNG): decoded pre/post per primitive,
+    # and W_out sigma_s scores for candidate selection.
+    dec_pre = th.argmax(((w_pre @ pats.T).T @ state_pats.T) / dim, dim=1)
+    dec_post = th.argmax(((w_post @ pats.T).T @ state_pats.T) / dim, dim=1)
+    out_sc = (pats @ (w_out @ state_pats.T)) / dim
+
+    if buffer == "fsm_oracle":
+        elig_by_state = {sv: [q for q, e in enumerate(edges) if e[0] == sv]
+                         for sv in state_values}
+    else:
+        elig_by_state = {sv: [int(q) for q in range(n) if int(dec_pre[q]) == st_idx[sv]]
+                         for sv in state_values}
+
+    rows = []
+    for c in range(chains):
+        cur = py_rng.randrange(n)
+        visited = [cur]
+        seen = {cur}
+        legal_steps = total_steps = looped = terminated = empty_eligible = 0
+        state_correct = state_checks = 0
+        s = edges[cur][1]  # start state from the real edge table (both arms)
+        for _ in range(horizon):
+            if s == end:
+                terminated = 1
+                break
+            elig = elig_by_state[s]
+            if not elig:
+                total_steps += 1
+                empty_eligible += 1
+                break
+            si = st_idx[s]
+            q = elig[0]
+            best = out_sc[q, si]
+            for cand in elig[1:]:
+                v = out_sc[cand, si]
+                if v > best:  # strict: ties keep the smaller index
+                    best = v
+                    q = cand
+            total_steps += 1
+            if q in succ[cur]:
+                legal_steps += 1
+            if q in seen:
+                looped = 1
+            visited.append(q)
+            seen.add(q)
+            if buffer == "fsm_oracle":
+                s = edges[q][1]
+            else:
+                s = state_values[int(dec_post[q])]
+                state_checks += 1
+                if s == edges[q][1]:
+                    state_correct += 1
+            cur = q
+        if not terminated and s == end:
+            terminated = 1
+        row = {
+            "seed": seed,
+            "chain": c,
+            "n_prim": n_prim,
+            "buffer": buffer,
+            "start": visited[0],
+            "path": "-".join(f"e{x}" for x in visited),
+            "len": len(visited) - 1,
+            "legal_steps": legal_steps,
+            "total_steps": total_steps,
+            "chain_legal": int(legal_steps == total_steps and terminated
+                               and len(visited) - 1 <= horizon),
+            "terminated": terminated,
+            "looped": looped,
+            "empty_eligible": empty_eligible,
+        }
+        if buffer == "fsm_assoc":
+            row["state_acc"] = (state_correct / state_checks) if state_checks else 1.0
+        rows.append(row)
+    return rows
+
+
 def run(seed: int, chains: int, dim: int, k: int, n_prim: int = 10,
         buffer: str = "none", lam_d: float = 0.1, lam_v: float = 0.5,
         graph_seed: int = 0) -> list[dict]:
@@ -122,6 +233,10 @@ def run(seed: int, chains: int, dim: int, k: int, n_prim: int = 10,
     w = build_hetero(pats, succ, k)
     horizon = 5 if n_prim == 10 else len(edges) // 3 + 1
     gbias = goal_bias(edges, end, lam_d) if buffer in ("goal", "both") else None
+
+    if buffer in FSM_BUFFERS:
+        return _run_fsm(seed, chains, dim, k, n_prim, buffer, edges, end, succ,
+                        pats, py_rng, horizon)
 
     rows = []
     for c in range(chains):
@@ -183,7 +298,7 @@ def main() -> None:
     ap.add_argument("--primitives", default="10",
                     help="comma list of primitive counts; 10 uses the registered table")
     ap.add_argument("--buffer", default="none",
-                    help="comma list of none,goal,visited,both")
+                    help="comma list of none,goal,visited,both,fsm_oracle,fsm_assoc")
     ap.add_argument("--out", default="data/b3/primitive_chain_s5.csv")
     ap.add_argument("--lam-d", type=float, default=0.1)
     ap.add_argument("--lam-v", type=float, default=0.5)
@@ -198,11 +313,15 @@ def main() -> None:
     buf_list = [b for b in args.buffer.split(",") if b]
     seed_list = [args.first_seed + i for i in range(args.seeds)]
     rows: list[dict] = []
+    timings: list[dict] = []
     for n_prim in prim_list:
         for buf in buf_list:
             for seed in seed_list:
+                t0 = time.perf_counter()
                 rows.extend(run(seed, args.chains, args.dim, args.k, n_prim, buf,
                                 args.lam_d, args.lam_v, args.graph_seed))
+                timings.append({"n_prim": n_prim, "buffer": buf, "seed": seed,
+                                "wall_s": round(time.perf_counter() - t0, 4)})
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -210,20 +329,24 @@ def main() -> None:
         script_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
         meta = {
             "kind": "meta",
-            "schema": "s1.chain.v1",
+            "schema": "s1b.fsm.v1",
             "graph_seed": args.graph_seed,
             "primitives": prim_list,
             "buffers": buf_list,
             "seeds": seed_list,
+            "seed_list": seed_list,
             "chains": args.chains,
             "dim": args.dim,
             "k": args.k,
+            "state_k": STATE_K,
+            "state_seed_offset": STATE_SEED_OFFSET,
             "lam_d": args.lam_d,
             "lam_v": args.lam_v,
             "horizon": {p: (5 if p == 10 else p // 3 + 1) for p in prim_list},
             "script_sha256": script_sha,
             "torch": th.__version__,
             "python": sys.version.split()[0],
+            "timings": timings,
         }
         with out.open("w", encoding="utf-8") as f:
             f.write(json.dumps(meta, ensure_ascii=False) + "\n")
@@ -246,8 +369,15 @@ def main() -> None:
             cl = sum(r["chain_legal"] for r in sub) / len(sub)
             tm = sum(r["terminated"] for r in sub) / len(sub)
             lp = sum(r["looped"] for r in sub) / len(sub)
-            print(f"  P={n_prim:3d} {buf:8s} | trans {tr:.3f} | chain {cl:.3f} | "
-                  f"term {tm:.3f} | loop {lp:.3f} | rand {baseline(succ, n_prim):.3f}")
+            extra = ""
+            if buf in FSM_BUFFERS:
+                se = sum(r["empty_eligible"] for r in sub) / max(1, sum(r["total_steps"] for r in sub))
+                extra = f" | empty {se:.4f}"
+                if buf == "fsm_assoc":
+                    sa = sum(r["state_acc"] for r in sub) / len(sub)
+                    extra += f" | st_acc {sa:.3f}"
+            print(f"  P={n_prim:3d} {buf:10s} | trans {tr:.3f} | chain {cl:.3f} | "
+                  f"term {tm:.3f} | loop {lp:.3f} | rand {baseline(succ, n_prim):.3f}{extra}")
     print(f"wrote {out}")
 
 

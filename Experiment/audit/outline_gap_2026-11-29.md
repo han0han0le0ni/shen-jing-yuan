@@ -1,7 +1,7 @@
-# 与大纲逐项对比（2026-11-29 · 基线 v1.157）
+# 与大纲逐项对比（2026-11-29 · 基线 v1.161）
 
 > 对照对象：`audit/NeuralOS_设计大纲与开发计划_2026-11-12.md`（v1.0 + 附录 D–K）。
-> 现状依据：`spec/judgments.md` §6.1–§6.158、`spec/neuro_header.md`、`audit/m7_*`、`m8_*`、`m9_*`、`s1–s3` 报告。
+> 现状依据：`spec/judgments.md` §6.1–§6.161、`spec/neuro_header.md`、`audit/m7_*`、`m8_*`、`m9_*`、`s1*`、`pdc_runtime_*` 报告。
 > 口径：只写有证据的状态；无证据的写「未见证据」。本文件不改变任何判据。
 
 ## 0. 阶段总览
@@ -12,7 +12,7 @@
 | 1 B1 | 四项数值 + 五项报告 + 消融 | 通过（§6.21/v1.20），等价口径 E1–E5 | **通过** |
 | 2 B2 | 探针 → 完整 | 不通过；RLS/e-prop/门控均负，学习规则轴关闭（§6.127） | **未通过（结案）** |
 | 3 B3 | 留出 ≥70%、ECE<0.1、睡眠保持 | 通过（§6.122/v1.121）：0.874 / 0.057 / +0.585 | **通过** |
-| 4 容器/运行时 | mmap、检查点、`.delta`、三层 | M5/M6/M7/M8/M9 大部分完成；Zstd 正式决定不解码；Link/SNC 未做 | **工程完成度高** |
+| 4 容器/运行时 | mmap、检查点、`.delta`、三层 | M5/M6/M7/M8/M9 大部分完成；Zstd 正式决定不解码；Link 契约已定形（未 codegen）；SNC 未做 | **工程完成度高** |
 | 5 三版系统 | 炼丹炉/工业芯/伴生灵 | 未启动，SNC 冻结 | **0%** |
 
 ## 1. §1 设计大纲逐条
@@ -36,15 +36,15 @@
 | 层 | 大纲 | 现状 | 差距 |
 |---|---|---|---|
 | Body（UI/调度/外部 AI/沙箱） | 独立宿主，无权重写权 | 有旧 PySide6 `host/` 与 `vis/`，未接入新运行时；`neuro_run` 仅 CLI | **大** |
-| Link（schema/权限/版本） | FlatBuffers 端口契约 | `spec/link_schema.md` 存在，但无 `.fbs`、无代码生成、无权限校验 | **大** |
+| Link（schema/权限/版本） | FlatBuffers 端口契约 | `spec/link.fbs`（8 端口 union + `PortMeta`）与 `spec/link_contract_v1.md` 已落；**`flatc` 未装、未 codegen、未实现校验、无 Body** | **中（契约已定形，实现为零）** |
 | Brain（纯 C 核心） | 神经簇/突触/调制/解码/基元/记忆/SNC/容器 | 有 `core/runtime`：LIF、R-STDP、B3、memory、sleep、decode、prim、health、container；**无 SNC、无结构裁决、无调制三通道** | **中** |
 
 ### 1.4 端口契约
 
 8 个端口（`BRAIN.IN`、`IN.EXECUTE`、`IN.MODULATION`、`OUT.PROPOSE`、`HEALTH`、`REPAIR`、
-`SLEEP`、`caps/quota`）**均未实现**。现有替代：
-`neuro_run` 六动词（build/train/checkpoint/play/restore/run + stats）+ `neuro.health.v2` JSONL。
-→ **架构缺口，非工程细节**。
+`SLEEP`、`caps/quota`）**schema 与权限/版本/错误语义已定形（`spec/link.fbs` + `link_contract_v1.md`），
+运行时实现仍为 0**。现有替代：`neuro_run` 六动词（build/train/checkpoint/play/restore/run + stats）
++ `neuro.health.v2` JSONL。→ **架构缺口缩小，但仍未闭环**。
 
 ### 1.5 核心数据结构
 
@@ -59,8 +59,9 @@
 
 已具备：`core/`（容器/IO/seed/PDc 头）、`runtime/`（dyn/b3/mem/sleep/decode/prim/health/gpu）、
 `tools/`、`tests/`、`spec/`、`host/`、`vis/`、`ref/`、Rust 只读解析 PoC。
-缺失：`snc.c`、`modulation.c`、独立 `container_delta` 模块；`decode_pdc` 仅 header 未接入运行时。
-→ **目录结构基本对齐，模块缺口集中在 SNC/调制/PDc 运行时化。**
+缺失：`snc.c`、`modulation.c`、独立 `container_delta` 模块；`decode_pdc` 已有运行时模块
+（`runtime/neuro_pdc.*`，ABI v1、与 M0 头逐位等价）但**未接入 B3**。
+→ **目录结构基本对齐，模块缺口集中在 SNC/调制/PDc 接入。**
 
 ### 1.7 单 tick 执行顺序（9 步）
 
@@ -91,7 +92,7 @@
 | T4 | 结构可塑收敛性 | 无 C 实现；SNC 冻结；B3 Python 竞争发生 +0.7pp 不显著 | **未解决** |
 | T5 | 元可塑 + 边界刹车 | 未实现 `p_half` 更新规则与 `γ_brake` | **未实现** |
 | T6 | 记忆可寻址性/容量 | R2.1 均值 1000、可靠 ~500；R2.4 睡眠重放=竞争覆盖；**S2：p8–12 是优化受限，hidden 512 更差，停止加宽** | **已完成（有上限）** |
-| T7 | 基元链合法性 | 单步合法极稳健；**S1：意图缓冲方向有效（G_a +0.424），但新图 G_b 链合法仅 0.493 <0.80** | **部分（需显式状态机/工作记忆）** |
+| T7 | 基元链合法性 | 单步合法极稳健；**S1：意图缓冲方向有效（G_a +0.424），但新图 G_b 链合法仅 0.493 <0.80**；**S1b：显式状态槽把转移合法/状态追踪做到 1.000，但无进度驱动仍绕环（0.344）** | **部分（需状态槽 + 进度/终止控制）** |
 | T8 | 解码校准 | ECE 0.057 < 0.1（B3） | **满足** |
 | T9 | 事件驱动复杂度 | 稀疏 2.94×/9.02×；空转 tick 开销未测；默认 dense；M8.6 评估 SNN 需 ≤5% 活跃 | **部分** |
 | T10 | 回滚一致性 | 回滚后迹清零；20/100 tick 0 漂移；检查点元数据有摘要 | **满足** |
@@ -150,8 +151,10 @@
 ## 7. 主要差距（按影响排序）
 
 1. **B2 未通过且轴关闭**：大纲阶段 2/3 未完成；这是科学结论，不是工程欠账。
-2. **Body/Link 架构缺失**：8 个端口、FlatBuffers、权限/版本均未实现；现有 CLI 是替代品。
-3. **PDc/PPm/工作记忆未运行时化**：PDc 仅 header + 离线测试；B3 用 rate+idf；S1 证明意图缓冲不足以承载链级合法性，需显式状态机/工作记忆。
+2. **Body/Link 架构**：8 端口 schema、权限矩阵、版本协商与错误码已落 `spec/link.fbs` +
+   `link_contract_v1.md`，但未 codegen、未实现校验、无 Body；现有 CLI 仍是替代品。
+3. **PDc/PPm/工作记忆**：PDc 已运行时化（`runtime/neuro_pdc.*`，与 M0 头逐位等价，**未接入 B3**）；
+   PPm/工作记忆未运行时化；S1/S1b 表明多步输出需要「状态槽 + 进度/终止控制」。
 4. **SNC/结构可塑/调制三通道缺失**：四条原则中「结构/权重分离」在运行时未满足。
 5. **事件驱动默认未开**：稀疏已实现但默认 dense；空转 tick 成本未测；M8.6 显示 SNN 需 ≤5% 活跃才有优势。
 6. **跨平台与长跑收尾**：Linux BLOCKED；24h soak PENDING；侧车跨平台未确认。
@@ -164,8 +167,9 @@
   **M6 三版** 未启动。
 - 大纲外新增的 **M7/M8/M9** 已把工程能力推到超过大纲 M5：容器、模块 ABI、检查点事务化、
   稀疏/SIMD/OpenMP/GPU PoC、崩溃注入、轮转、health v2、Rust 只读解析。
-- 科学侧新增三条负结果：**S1 意图缓冲不足**、**S2 长记忆优化受限**、**S3 加噪训练有害**；
-  均按预注册结案，未调阈值。
+- 科学侧新增四条负结果：**S1 意图缓冲不足**、**S1b 状态槽无进度驱动仍绕环**、
+  **S2 长记忆优化受限**、**S3 加噪训练有害**；均按预注册结案，未调阈值。
+- 工程侧本轮补上 **PDc 运行时化（逐位等价、未接入 B3）** 与 **Link 契约 v1（未 codegen）**。
 - 与大纲的最大偏离仍是 **B2 科学负结论** 与 **Body/Link/SNC 架构未建**。
 - 当前唯一未闭环的工程项是 **M9.4c 24h soak（PENDING）** 与 **M9.6 Linux（BLOCKED）**。
 

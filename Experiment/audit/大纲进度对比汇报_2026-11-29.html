@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural OS · 大纲与进度对比汇报（2026-11-29）</title>
+<style>
+  :root{
+    --bg:#141413; --bg2:#1c1b19; --panel:#201f1d; --panel2:#262522;
+    --ink:#faf9f5; --ink2:#b0aea5; --ink3:#8a877e;
+    --line:rgba(250,249,245,.09); --line2:rgba(250,249,245,.16);
+    --acc:#d97757;
+    --ok:#7fb069; --ok-bg:rgba(127,176,105,.12); --ok-line:rgba(127,176,105,.35);
+    --no:#d9675a; --no-bg:rgba(217,103,90,.12); --no-line:rgba(217,103,90,.38);
+    --mid:#d9a94e; --mid-bg:rgba(217,169,78,.12); --mid-line:rgba(217,169,78,.35);
+    --cold:#6a9bcc; --cold-bg:rgba(106,155,204,.12); --cold-line:rgba(106,155,204,.35);
+    --gray:rgba(250,249,245,.06);
+    --font-head:"Outfit","PingFang SC","Microsoft YaHei",sans-serif;
+    --font-mono:"Cascadia Code",Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--ink);font-family:var(--font-head);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;padding:0 0 60px}
+  .page{max-width:1120px;margin:0 auto;padding:0 32px}
+  .mono{font-family:var(--font-mono)}
+
+  header{padding:42px 0 26px;border-bottom:1px solid var(--line)}
+  .kicker{display:inline-flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.22em;color:var(--acc);font-weight:600;text-transform:uppercase}
+  .kicker::before{content:"";width:24px;height:1px;background:var(--acc)}
+  h1{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:12px 0 8px}
+  h1 .dim{color:var(--ink3);font-weight:400}
+  .sub{color:var(--ink2);font-size:14px;max-width:80ch}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .meta span{font-family:var(--font-mono);font-size:11.5px;color:var(--ink2);border:1px solid var(--line2);border-radius:99px;padding:4px 12px;background:var(--gray)}
+
+  .thesis{margin:26px 0 6px;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;background:var(--panel);border:1px solid var(--line2);border-left:3px solid var(--acc);border-radius:14px;padding:18px 22px}
+  .thesis .tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.16em;color:var(--acc);white-space:nowrap}
+  .thesis p{font-size:15px;line-height:1.65}
+  .thesis b{color:var(--ink);font-weight:600}
+  .thesis .g{color:var(--ok)} .thesis .r{color:var(--no)} .thesis .m{color:var(--mid)}
+
+  section{margin-top:30px}
+  .sec-h{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+  .sec-h .n{font-family:var(--font-mono);font-size:12px;color:var(--acc)}
+  .sec-h h2{font-size:17px;font-weight:600;letter-spacing:-.01em}
+  .sec-h .note{font-size:12px;color:var(--ink3);margin-left:auto}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  thead th{text-align:left;font-size:11px;letter-spacing:.08em;color:var(--ink3);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line2)}
+  tbody td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:none}
+  td.name{font-weight:600;white-space:nowrap}
+  .bar-wrap{display:flex;align-items:center;gap:9px}
+  .bar{height:7px;border-radius:4px;background:rgba(250,249,245,.07);flex:1;min-width:56px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px}
+  .pct{font-family:var(--font-mono);font-size:11.5px;color:var(--ink2);width:38px;text-align:right;flex:none}
+
+  .pill{display:inline-block;font-size:11.5px;font-weight:500;border-radius:99px;padding:3px 10px;white-space:nowrap;border:1px solid}
+  .pill.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+  .pill.no{color:var(--no);background:var(--no-bg);border-color:var(--no-line)}
+  .pill.mid{color:var(--mid);background:var(--mid-bg);border-color:var(--mid-line)}
+  .pill.cold{color:var(--cold);background:var(--cold-bg);border-color:var(--cold-line)}
+  .pill.gray{color:var(--ink3);background:var(--gray);border-color:var(--line2)}
+
+  .cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .bcard{background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:16px 18px;border-top:3px solid}
+  .bcard.ok{border-top-color:var(--ok)} .bcard.no{border-top-color:var(--no)}
+  .bcard .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .bcard .top b{font-size:15px;font-weight:600}
+  .bcard .nums{display:flex;flex-wrap:wrap;gap:6px 14px;font-family:var(--font-mono);font-size:11.5px;color:var(--ink2)}
+  .bcard .nums i{font-style:normal;color:var(--ink);font-weight:600}
+  .bcard p{font-size:12.5px;color:var(--ink3);margin-top:10px;line-height:1.55}
+
+  .mgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .m{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 8px;text-align:center}
+  .m .id{font-family:var(--font-mono);font-size:12px;font-weight:600}
+  .m .st{font-size:10.5px;margin-top:4px;display:block}
+  .m.ok .id,.m.ok .st{color:var(--ok)} .m.no .id,.m.no .st{color:var(--no)}
+  .m.mid .id,.m.mid .st{color:var(--mid)} .m.cold .id,.m.cold .st{color:var(--cold)}
+  .m.gray .id,.m.gray .st{color:var(--ink3)}
+  .m .lbl{font-size:11px;color:var(--ink2);margin-top:3px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .list{list-style:none;display:flex;flex-direction:column;gap:7px}
+  .list li{display:flex;gap:10px;font-size:12.8px;color:var(--ink2);line-height:1.5}
+  .list li .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:7px}
+  .dot.ok{background:var(--ok)} .dot.no{background:var(--no)} .dot.mid{background:var(--mid)} .dot.gray{background:var(--ink3)}
+  .list li b{color:var(--ink);font-weight:600}
+
+  .principle{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .pr{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 13px}
+  .pr .t{font-size:12.8px;font-weight:600}
+  .pr .s{font-size:11px;margin-top:5px;display:block}
+  .pr p{font-size:11.5px;color:var(--ink3);margin-top:6px;line-height:1.5}
+
+  .foot{margin-top:30px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:11.5px;color:var(--ink3)}
+  .foot code{font-family:var(--font-mono);color:var(--ink2);font-size:11px}
+
+  @media(max-width:820px){
+    .cards3,.two{grid-template-columns:1fr}
+    .mgrid{grid-template-columns:repeat(3,1fr)}
+    .principle{grid-template-columns:repeat(2,1fr)}
+    h1{font-size:26px}
+  }
+  @media print{
+    :root{--bg:#fff;--bg2:#fff;--panel:#faf9f7;--panel2:#f3f1ed;--ink:#141413;--ink2:#444;--ink3:#777;--line:rgba(0,0,0,.12);--line2:rgba(0,0,0,.2);--gray:rgba(0,0,0,.04)}
+    body{padding:0;font-size:11px}
+    .page{max-width:none;padding:0 6mm}
+    header{padding-top:0}
+    h1{font-size:22px}
+    section{margin-top:16px;break-inside:avoid}
+    .thesis,.bcard,.m,.pr{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="kicker">Neural OS · 进度汇报</div>
+  <h1>设计大纲 <span class="dim">vs</span> 目前进度</h1>
+  <p class="sub">对照 11-12 定的六阶段路线图，看半个月后走到哪。结论先行：两个原本"不通过"的基准翻盘，一个正式结案，工程能力已超出大纲原定阶段。</p>
+  <div class="meta">
+    <span>汇报日期 2026-11-29</span>
+    <span>现状基线 v1.161</span>
+    <span>大纲版本 v1.9 / 11-13</span>
+    <span>证据口径 spec/judgments.md §6.1–§6.161</span>
+  </div>
+</header>
+
+<div class="thesis">
+  <div class="tag">一句话结论</div>
+  <p>大纲可作 <b>3–5 年研究路线图</b>，不是施工图。目前 <span class="g">B1、B3 已通过</span>，<span class="r">B2 结案为科学负结论</span>，<span class="m">容器/运行时工程大部分完成</span>；最大的未闭环仍是 <b>Body/Link/SNC 架构没建</b>，<b>三版系统 0%</b>。</p>
+</div>
+
+<section>
+  <div class="sec-h"><span class="n">01</span><h2>六阶段：当时 → 现在</h2><span class="note">左侧百分比取自大纲 §2 的 11-12 初版快照</span></div>
+  <table>
+    <thead><tr><th style="width:112px">阶段</th><th style="width:210px">11-12 当时</th><th style="width:210px">11-29 现在</th><th>关键依据</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="name">0 · 接口冻结</td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:2%;background:var(--ink3)"></i></div><span class="pct">0%</span></div></td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:100%;background:var(--ok)"></i></div><span class="pct">完成</span></div></td>
+        <td style="color:var(--ink2)">M0 96/0；ID 10 万、seed 卡方、PDc 离线解码全过（§6.128）</td>
+      </tr>
+      <tr>
+        <td class="name">1 · B1 延迟归因</td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:20%;background:var(--ink3)"></i></div><span class="pct">≈20%</span></div></td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:100%;background:var(--ok)"></i></div><span class="pct">通过</span></div></td>
+        <td style="color:var(--ink2)">100%、消融 +100pp、D½=1000、六档全；等价口径 E1–E5（§6.21）</td>
+      </tr>
+      <tr>
+        <td class="name">2 · B2 机械臂</td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:15%;background:var(--ink3)"></i></div><span class="pct">≈15%</span></div></td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:6%;background:var(--no)"></i></div><span class="pct">结案</span></div></td>
+        <td style="color:var(--ink2)">RLS / e-prop / 门控均负，学习规则轴关闭（§6.127）</td>
+      </tr>
+      <tr>
+        <td class="name">3 · B3 对话</td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:2%;background:var(--ink3)"></i></div><span class="pct">0%</span></div></td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:100%;background:var(--ok)"></i></div><span class="pct">通过</span></div></td>
+        <td style="color:var(--ink2)">留出 0.874、ECE 0.057、睡眠保持 +0.585（§6.122）</td>
+      </tr>
+      <tr>
+        <td class="name">4 · 容器 / 运行时</td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:2%;background:var(--ink3)"></i></div><span class="pct">0%</span></div></td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:82%;background:var(--mid)"></i></div><span class="pct">大部</span></div></td>
+        <td style="color:var(--ink2)">M5/M6/M7/M8/M9 大部分完成；Zstd 决定不解码；SNC 未做</td>
+      </tr>
+      <tr>
+        <td class="name">5 · 三版系统</td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:2%;background:var(--ink3)"></i></div><span class="pct">0%</span></div></td>
+        <td><div class="bar-wrap"><div class="bar"><i style="width:2%;background:var(--ink3)"></i></div><span class="pct">0%</span></div></td>
+        <td style="color:var(--ink2)">未启动，SNC 冻结；按大纲排在最后，合理</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <div class="sec-h"><span class="n">02</span><h2>三大基准验收</h2><span class="note">B1、B3 达标；B2 是科学结论，不是工程欠账</span></div>
+  <div class="cards3">
+    <div class="bcard ok">
+      <div class="top"><b>B1 · 延迟信用分配</b><span class="pill ok">通过</span></div>
+      <div class="nums"><span>D=200 <i>100%</i></span><span>消融 <i>+100pp</i></span><span>D½ <i>1000</i></span><span>六档 <i>全</i></span></div>
+      <p>大纲要求 ≥80%、消融 ≥30pp、D½ ≥200。从"名义通过、实为无效"翻盘为全项达标，并补完五类报告与跨语言统计等价。</p>
+    </div>
+    <div class="bcard no">
+      <div class="top"><b>B2 · 双关节到达</b><span class="pill no">未通过 · 结案</span></div>
+      <div class="nums"><span>median <i>未达 ≤20%</i></span><span>10 seed ≥8 <i>未达</i></span></div>
+      <p>大纲要求 median ≤20%、10 seed 中 ≥8 达标。离线监督上界、RLS、e-prop、门控 LIF 全试过仍为负，按预注册结案、阈值未改。</p>
+    </div>
+    <div class="bcard ok">
+      <div class="top"><b>B3 · 对话循环</b><span class="pill ok">通过</span></div>
+      <div class="nums"><span>留出 <i>0.874</i></span><span>ECE <i>0.057</i></span><span>睡眠 <i>+0.585</i></span></div>
+      <p>大纲要求留出 ≥70%、ECE &lt;0.1、睡眠保持提升。研究侧 Python 通过，C 化（M7.1）也通过；运行时实时编码仍未做。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-h"><span class="n">03</span><h2>里程碑 M0–M9</h2><span class="note">M7/M8/M9 是大纲外新增，把工程推过原定 M5</span></div>
+  <div class="mgrid">
+    <div class="m ok"><span class="id">M0</span><span class="st">完成</span><span class="lbl">接口冻结</span></div>
+    <div class="m ok"><span class="id">M1</span><span class="st">完成</span><span class="lbl">B1</span></div>
+    <div class="m no"><span class="id">M2</span><span class="st">未通过</span><span class="lbl">B2 探针</span></div>
+    <div class="m gray"><span class="id">M3</span><span class="st">未启动</span><span class="lbl">B2 完整</span></div>
+    <div class="m mid"><span class="id">M4</span><span class="st">部分</span><span class="lbl">B3</span></div>
+    <div class="m ok"><span class="id">M5</span><span class="st">完成</span><span class="lbl">容器</span></div>
+    <div class="m gray"><span class="id">M6</span><span class="st">0%</span><span class="lbl">三版系统</span></div>
+    <div class="m ok"><span class="id">M7</span><span class="st">完成</span><span class="lbl">C 化 / ABI</span></div>
+    <div class="m ok"><span class="id">M8</span><span class="st">有保留</span><span class="lbl">性能后端</span></div>
+    <div class="m mid"><span class="id">M9</span><span class="st">进行中</span><span class="lbl">稳健性</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="two">
+    <div>
+      <div class="sec-h"><span class="n">04</span><h2>四条设计原则</h2></div>
+      <div class="principle" style="grid-template-columns:1fr 1fr">
+        <div class="pr"><div class="t">无反向传播</div><span class="s pill ok" style="display:inline-block">满足（核心）</span><p>核心只有 R-STDP；B0 机制分析仍用 BPTT，已登记、不属核心。</p></div>
+        <div class="pr"><div class="t">无向量相似度</div><span class="s pill ok" style="display:inline-block">满足（边界注明）</span><p>运行时无嵌入/检索；B3 的 idf 是语料统计权重，不是向量近邻。</p></div>
+        <div class="pr"><div class="t">事件驱动为主</div><span class="s pill mid" style="display:inline-block">部分</span><p>稀疏可选 2.94×/9.02×，但默认 dense；饱和负载 sparse 仅 0.89×。</p></div>
+        <div class="pr"><div class="t">结构 / 权重分离</div><span class="s pill no" style="display:inline-block">未满足（运行时）</span><p>运行时无结构裁决与事件日志；B3 Python 竞争发生 +0.7pp，不显著。</p></div>
+      </div>
+    </div>
+    <div>
+      <div class="sec-h"><span class="n">05</span><h2>主要差距（按影响排序）</h2></div>
+      <ul class="list">
+        <li><span class="dot no"></span><span><b>B2 结案</b>：阶段 2/3 未完成，是科学结论非工程欠账。</span></li>
+        <li><span class="dot mid"></span><span><b>Body/Link 架构</b>：8 端口 schema + 契约已落 spec，但未 codegen、未实现校验、无 Body。</span></li>
+        <li><span class="dot mid"></span><span><b>PDc / PPm / 工作记忆</b>：PDc 已运行时化但未接入 B3；多步输出需状态槽 + 进度控制。</span></li>
+        <li><span class="dot no"></span><span><b>SNC / 结构可塑 / 调制三通道</b>：运行时缺失，第四条原则不满足。</span></li>
+        <li><span class="dot mid"></span><span><b>事件驱动默认未开</b>：稀疏已实现但默认 dense，空转 tick 成本未测。</span></li>
+        <li><span class="dot gray"></span><span><b>跨平台与长跑</b>：Linux BLOCKED，24h soak PENDING。</span></li>
+        <li><span class="dot gray"></span><span><b>三版系统 0%</b>：大纲最后阶段，未启动合理。</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-h"><span class="n">06</span><h2>收尾与下一步</h2><span class="note">本轮新增四条负结果均按预注册结案，未调阈值</span></div>
+  <div class="two">
+    <div>
+      <ul class="list">
+        <li><span class="dot mid"></span><span><b>M9.4c 24h soak · PENDING</b>：PID 29224，昨夜 21:29 启动，约 11-30 21:29 收窗，届时跑 <code>check_m9_4c.ps1</code>。</span></li>
+        <li><span class="dot no"></span><span><b>M9.6 Linux · BLOCKED</b>：无环境，待准入条件。</span></li>
+        <li><span class="dot gray"></span><span><b>科学负结果</b>：S1 意图缓冲不足、S1b 无进度驱动仍绕环、S2 长记忆优化受限、S3 加噪训练有害。</span></li>
+      </ul>
+    </div>
+    <div>
+      <ul class="list">
+        <li><span class="dot ok"></span><span><b>第一步</b>：等 M9.4c 收窗并核验；这是对"长期运行可靠"的唯一未闭环项。</span></li>
+        <li><span class="dot ok"></span><span><b>第二步</b>：S1c（状态槽 + 进度控制）只在明确签字后新开预注册，不本轮追加。</span></li>
+        <li><span class="dot ok"></span><span><b>独立任务</b>：Body/Link 实现、PDc 接入 B3 均不改本轮任何判据。</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="foot">
+  <span>数据来源：<code>audit/NeuralOS_设计大纲与开发计划_2026-11-12.md</code> · <code>audit/outline_gap_2026-11-29.md</code> · <code>audit/dev_plan_2026-11-29.md</code></span>
+  <span>本汇报只做对比呈现，不改变任何判据 · 以 judgments.md 原文为准</span>
+</div>
+
+</div>
+</body>
+</html>

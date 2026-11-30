@@ -4931,6 +4931,54 @@ B 仅一次运行；本结论不能替代 M9.4 的 24h 正式验收。
 **判定方式**：144 窗收齐后运行 `check_m9_4c.ps1 -Log soak\m9_4c_task.log`（S1–S8，
 `-Windows` 默认已改为 144）。机器休眠/重启导致窗口缺失按 S7 失败。
 
+### 6.159 PDc 运行时化：与 M0 头逐位等价、B3 默认路径不变（v1.159，2026-11-29）
+
+> 依据：`audit/pdc_runtime_prereg_2026-11-29.md`（P1–P6）、报告 `audit/pdc_runtime_report_2026-11-29.md`。
+> **阈值零变更**；`format_version=1`；未新增块类型、未改头部布局；6 哈希与 `ref/b3` 未改。
+
+新增 `runtime/neuro_pdc.{h,c}`（ABI v1；`neuro_pdc_rt_init/count_spikes/decode_counts/decode_spikes/argmax`，
+`NeuroPdcNeuron` 16 B），把 `core/decode_pdc.h` 的语义落成可独立链接模块。因冻结头以 `static inline`
+占用 `neuro_pdc_*`，运行体符号加 `_rt`（实现前已登记）。**M0 PDc 用例 300 试次：`core_errors=0
+rt_errors=0 mismatch=0 err_rate=0.0000`，后验与 counts 逐位相等**；模块单元 **42/0**。
+B3 仍走 rate + idf：`build_m7_2` PASS（容器 SHA 前后不变、`play` 只读、`acc=1.000000==clean_inter`、
+写符号 0、读符号 8/8）。回归 M0 96/0、M5 128/0、M5b 42/0、M5c 48/0、M6-prep 46/0、M6-txn 55/0。
+**边界**：只承诺当前编译器/架构/运算顺序逐位；模块仅解码，不含训练与容器读写；PDc 未接入 B3，
+接入是后续独立任务；跨平台沿用 `neuro_header.md` §11.4 非逐位口径。
+
+### 6.160 Link 契约 v1：`link.fbs` + 一页说明（仅设计，未 codegen）（v1.160，2026-11-29）
+
+> 依据：`audit/outline_gap_2026-11-29.md` §1.3/§1.4；产物 `spec/link.fbs`（174 行）、
+> `spec/link_contract_v1.md`（83 行）。**只设计，零运行时改动**；`spec/link_schema.md` 保持原样。
+
+新增 FlatBuffers v2 schema：`namespace neuro.link`、`root_type Envelope`、
+`Envelope{schema_version,msg_type,tick,payload}`；`PortPayload` union 覆盖 8 个端口
+（BrainIn / BrainInModulation / BrainOutPropose / BrainInExecute / BrainHealth / BrainRepair /
+BrainSleep / CapsQuota）；`PortMeta`/`PortCatalog` 承载方向、主体、权限位与 `max_payload`；
+`ErrorCode` 含 `E_SLEEPING=1`。一页说明给出 8/8 端口表、版本协商（不匹配即拒绝、不降级解析）、
+权限矩阵、错误语义（`E_SLEEPING` 不执行不排队）、caps/quota 默认值与硬上限，以及非目标
+（不传裸指针、权重与结构裁决不经 Link）。
+
+**状态如实登记**：本机无 `flatc`，`.fbs` 未经编译器验证、未生成绑定、未实现权限/版本校验、无 Body；
+兼容性回归列为后续。**不产生通过/不通过结论**——Body/Link 架构缺口缩小，但未闭环。
+
+### 6.161 S1b：显式状态槽把局部合法性做到满分，但无进度驱动仍绕环（不通过，v1.161，2026-11-29）
+
+> 依据：`audit/s1b_fsm_prereg_2026-11-29.md`（F0–F6）、报告 `audit/s1b_fsm_report_2026-11-29.md`。
+> **阈值零变更**；未改 λ_d/λ_v、视界、seed、图实例；S1 四份数据 SHA 未变；未 commit。
+
+**结论：F0 通过，F1–F5 全部失败。** 显式状态槽把**局部合法性**做到满分：
+G_b P=80 `fsm_assoc` 转移合法 **1.000**、`state_acc=1.000`、`empty_eligible=0`，
+且 `fsm_oracle` 与 `fsm_assoc` 的 2000/2000 逐链路径**逐位相同**——联想状态检索没有误差。
+但链不在视界内终止：终止 **0.344**、循环 **0.656**，链合法率因此塌到 **0.344**。
+机制归因：候选内选择规则取 `ξ_q·W_out σ_s` 最大者，`W_out` 是状态出边签名均值，
+**不含朝 END 的进度信号**，确定性映射把大量起点送进状态环（如 `e8→e51→e42→…`）；
+P=40/G_b **0.481**、G_a/P=80 **0.380**，同样失败。对 S1 `both` 的配对差
+G_b P=80 **−0.190**（3/10 正，p=0.344）、G_a −0.470（1/10，p=0.021）。
+
+按预注册判：「**显式状态槽 + 联想检索仍不足以承载链级合法性**；瓶颈不是状态检索，
+而是选择规则缺少进度/终止驱动」。因此 B3 多步输出需要的不是单纯状态机，而是
+**状态槽 + 进度/终止控制**；该组合须另写新预注册，本轮不追加、不调参、不重跑。
+
 ## 7. 版本记录
 
 | 版本 | 日期 | 变更 |
@@ -5094,3 +5142,6 @@ B 仅一次运行；本结论不能替代 M9.4 的 24h 正式验收。
 | v1.156 | 2026-11-29 | 新增 §6.157 **M8.7：Rust 边界 PoC（`.neuro` 只读解析）通过**（可选里程碑；预注册 `m8_7_prereg_2026-11-29`、报告 `m8_7_report_2026-11-29`；**C 运行时零改动**）；Rust 1.100、无 crate、离线构建；小容器块 3 `crc=c554cf87` 与 C 一致；B3 五块大小 64/138,969,088/32,837,588/360,496/320 与 M7.1 一致；篡改 1 B 时 Rust 退出 5、C `stats` 非零；容器 SHA 前后不变（`366797BE…`）；6 哈希未变；仅 Windows、只读、不解压 |
 | v1.157 | 2026-11-29 | 新增 §6.158 **M9.4c：24h soak 已启动，尚未判定（PENDING）**（预注册 `m9_4c_prereg_2026-11-29`、状态记录 `m9_4c_report_2026-11-29`）；计划任务 `NeuroSoakM94c`、PID 36412、日志 `soak\m9_4c_task.log`、1,024×4 单线程、RSS 4.4 MB，结束约 2026-11-30 21:27；20 s 冒烟 4 窗通过（`ticks=1,544,458`、`rss=4.96`、`grow=0.08`、`fd=61`、`decay=1.0008`）；**两处正式运行前修正**：S5 收窄为 `crc_w=33d58316`（时间基准下迹 CRC 必然不同）、首次直启被 shell 作业对象杀死判无效；判定脚本 `check_m9_4c.ps1` |
 | v1.158 | 2026-11-29 | §6.158 修订：M9.4c 窗口粒度由 3,600 s 改为 **600 s（144 窗）**，仍 86,400 s，**S1–S8 判据与阈值零变更**；旧运行（PID 36412）已停止删除，判作废、不计入结果；新运行 PID 29224、启动 2026-11-29 21:29、结束约 2026-11-30 21:29，首行确认 `window_sec=600 windows=144`；脚本同步 `run_m9_4c.ps1 -WindowSec 600`、`run_m9_4c.cmd --window-sec 600`、`check_m9_4c.ps1 -Windows 144`；**仍为 PENDING，不产生通过/不通过结论** |
+| v1.159 | 2026-11-29 | 新增 §6.159 **PDc 运行时化：与 M0 头逐位等价、B3 默认路径不变**（预注册 `pdc_runtime_prereg_2026-11-29`、报告 `pdc_runtime_report_2026-11-29`、**阈值零变更**）；新增 `runtime/neuro_pdc.{h,c}`（ABI v1；符号加 `_rt` 以避开冻结头 `static inline` 同名）、`tests/pdc.c`、`build_pdc.ps1`；M0 PDc 300 试次 `mismatch=0`、后验/counts 逐位相等、0 错；模块单元 **42/0**；`build_m7_2` PASS（容器 SHA 不变、`play` 只读、写符号 0）；回归 M0 96/0、M5 128/0、M5b 42/0、M5c 48/0、M6-prep 46/0、M6-txn 55/0；改动面仅 2 个新运行体文件；**边界**：仅当前编译器/架构逐位、PDc 未接入 B3、跨平台非逐位 |
+| v1.160 | 2026-11-29 | 新增 §6.160 **Link 契约 v1：`link.fbs` + 一页说明（仅设计，未 codegen）**（`spec/link.fbs` 174 行、`spec/link_contract_v1.md` 83 行；`spec/link_schema.md` 未改）；8/8 端口 union、`PortMeta`/`PortCatalog` 权限与 `max_payload`、`ErrorCode` 含 `E_SLEEPING`；版本协商/错误语义/caps-quota/非目标已写入；**如实登记**：无 `flatc`、未编译、未 codegen、未实现校验、无 Body；**不产生通过/不通过结论** |
+| v1.161 | 2026-11-29 | 新增 §6.161 **S1b：显式状态槽把局部合法性做到满分，但无进度驱动仍绕环（不通过）**（预注册 `s1b_fsm_prereg_2026-11-29`、报告 `s1b_fsm_report_2026-11-29`、**阈值零变更**；未改 λ/视界/seed/图，S1 数据 SHA 未变）；新种子 611–620、新增 `fsm_oracle`/`fsm_assoc` 两臂（状态签名独立生成器 `seed+100000`、`W_pre/W_post/W_out`）；F0 PASS（P=10 1.000/1.000；seed 601/G_b/P80/both=0.365 逐位复现）；**F1–F5 FAIL**：G_b P=80 `fsm_assoc` 链合法 **0.344**、转移 1.000、终止 0.344、循环 0.656；`state_acc=1.000`、`empty_eligible=0`、oracle≡assoc（2000/2000 路径相同）；P=40 0.481、G_a 0.380；对 `both` 配对 G_b −0.190（3/10，p=0.344）、G_a −0.470（1/10，p=0.021）；判「显式状态槽 + 联想检索仍不足，瓶颈是缺少朝 END 的进度/终止驱动；B3 多步输出需状态槽 + 进度控制，而非单纯状态机」；未调参重跑 |

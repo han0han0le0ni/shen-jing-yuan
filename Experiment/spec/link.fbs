@@ -1,0 +1,174 @@
+// spec/link.fbs — Link 端口契约 schema v1
+// 权威字段表：spec/link_schema.md（本文件逐字段对齐，不得单方面改义）
+// 状态：flatc 未安装，本文件未经编译器验证；未生成绑定、未实现校验。
+// 语义：标量默认 0（bool 默认 false），向量默认 null（消费方按空处理）；
+//       新增字段只能追加到表尾并保留默认值语义。
+
+namespace neuro.link;
+
+// ---------- 枚举（v2 语法：必须显式底层类型；0 值用于默认） ----------
+
+enum Modality : ubyte {
+  MODALITY_UNSPECIFIED = 0,
+  MODALITY_TEXT = 1,        // 文本
+  MODALITY_IMAGE = 2,       // 图像
+  MODALITY_AUDIO = 3,       // 听觉
+  MODALITY_JOINT = 4,       // 关节
+  MODALITY_TARGET_POS = 5   // 目标位置
+}
+
+enum ProposeType : ubyte {
+  PROPOSE_UNSPECIFIED = 0,
+  PROPOSE_TEXT = 1,
+  PROPOSE_ACTION = 2,
+  PROPOSE_EMOTION = 3
+}
+
+enum ModSource : ubyte {
+  MODSRC_UNSPECIFIED = 0,
+  MODSRC_USER = 1,
+  MODSRC_EXTERNAL_AI = 2,
+  MODSRC_INTERNAL_ERROR = 3
+}
+
+enum SleepMode : ubyte {
+  SLEEP_UNSPECIFIED = 0,
+  SLEEP_TRACE_HIGH = 1,   // 痕迹槽 >70%
+  SLEEP_IDLE = 2,         // 不活跃 30min 且 >50%
+  SLEEP_MANUAL = 3        // 手动
+}
+
+enum TracePolicy : ubyte {
+  TRACE_UNSPECIFIED = 0,
+  TRACE_DECAY = 1,        // 按 Δt 衰减
+  TRACE_CLEAR = 2         // 清零
+}
+
+enum ErrorCode : ubyte {
+  E_OK = 0,
+  E_SLEEPING = 1,         // 睡眠中收到 EXECUTE
+  E_NO_INTENT = 2,        // intent_id 不存在或已超时
+  E_QUOTA = 3,            // 超神经元/连接配额
+  E_DEGRADED = 4,         // 调质降级模式
+  E_FORMAT_TOO_NEW = 5,   // 容器/schema 版本过高
+  E_RUNNER_TOO_OLD = 6,   // runner 版本过低
+  E_BAD_ARG = 7           // 字段非法
+}
+
+enum Principal : ubyte {
+  PRINCIPAL_UNSPECIFIED = 0,
+  PRINCIPAL_BODY = 1,       // Body（UI/调度）
+  PRINCIPAL_BODY_SNC = 2,   // Body-SNC
+  PRINCIPAL_BRAIN_CORE = 3, // Brain（core）
+  PRINCIPAL_BRAIN_SNC = 4,  // Brain-SNC（forge）
+  PRINCIPAL_NEURO_PLAY = 5  // neuro-play
+}
+
+// ---------- 8 个端口的消息体（顺序与 link_schema.md §2 一致） ----------
+
+// BRAIN.IN（Body → Brain）；约束：不携带奖励、不携带权重。
+table BrainIn {
+  modality:Modality;     // 0=未指定，见枚举
+  feature_ref:uint64;    // 共享内存特征块句柄
+  feature_len:uint32;    // 元素数
+  context_flags:uint32;  // bit0 执行期 / bit1 试次间 / bit2 睡眠
+}
+
+// BRAIN.IN.MODULATION（Body → Brain）
+table BrainInModulation {
+  m_rw:float;            // 奖励，可负
+  m_ac:float;            // 新颖性
+  m_er:[float];          // 误差向量；契约固定 4 元素，未用填 0（er_dim 有效）
+  er_dim:uint8;          // 有效维度 1..4
+  reward_valid:uint8;    // 0 时整条奖励丢弃、基线不更新
+  source:ModSource;
+}
+
+// BRAIN.OUT.PROPOSE（Brain → Body）
+table BrainOutPropose {
+  intent_id:uint64;      // 与意图缓冲对应
+  type:ProposeType;
+  label_ref:uint64;      // 字符串池句柄
+  confidence:float;      // 最高后验
+  posterior_ref:uint64;  // 后验数组句柄（Top-K）
+  top_k:uint8;           // ≤ 16
+}
+
+// BRAIN.IN.EXECUTE（Body → Brain）；intent_id 未命中 → E_NO_INTENT
+table BrainInExecute {
+  intent_id:uint64;
+  max_len:uint16;        // 基元链最大长度
+}
+
+// BRAIN.HEALTH（Brain → Body）
+table BrainHealth {
+  struct_ok:uint8;            // 结构完整性
+  weight_overflow_ppm:uint32; // 越界权重占比
+  trace_anomaly_ppm:uint32;   // 异常迹占比
+  degraded:uint8;             // MODULATION_DEGRADED 等标志
+}
+
+// BRAIN.REPAIR（Body → Brain）
+table BrainRepair {
+  checkpoint_id:uint64;   // 目标检查点
+  trace_policy:TracePolicy;
+}
+
+// BRAIN.SLEEP（Body → Brain）
+table BrainSleep {
+  mode:SleepMode;
+  replay_budget:uint32;   // 最大重放 tick
+}
+
+// CAPS / QUOTA（双向）
+table CapsQuota {
+  caps:uint32;            // bit0 文本 / bit1 图像 / bit2 音频 / bit3 关节 / bit4 记忆
+  max_neurons:uint32;     // 硬上限
+  max_links_per_n:uint16; // 默认 12
+  burst_tick_hz:uint16;   // 默认 60
+  idle_tick_hz:uint16;    // 默认 5
+  compete_tick_hz:uint16; // 竞争窗口专用，默认 30
+}
+
+// ---------- 信封 ----------
+
+union PortPayload {
+  BrainIn,
+  BrainInModulation,
+  BrainOutPropose,
+  BrainInExecute,
+  BrainHealth,
+  BrainRepair,
+  BrainSleep,
+  CapsQuota
+}
+
+// msg_type 取值 = 端口号（1..8，见 link_contract_v1.md §1），非枚举以免绑定层多一层映射。
+table Envelope {
+  schema_version:uint16;  // 当前 1；不匹配即拒绝
+  msg_type:uint16;
+  tick:uint64;            // 发送方视角的 tick
+  payload:PortPayload;
+}
+
+// ---------- 端口元数据与权限（数据由 PortCatalog 承载，schema 只定形） ----------
+
+// direction：0 双向 / 1 Body→Brain / 2 Brain→Body
+table PortMeta {
+  port_id:uint16;
+  direction:uint8;
+  principal:Principal;
+  can_read_weights:bool;      // 本版本所有端口均为 false：权重不经 Link 暴露
+  can_write_weights:bool;     // 同上
+  can_write_modulation:bool;
+  can_trigger_sleep:bool;
+  can_decide_structure:bool;  // 结构裁决不经 Link 暴露
+  max_payload:uint32;         // 该端口消息体字节上限
+}
+
+table PortCatalog {
+  ports:[PortMeta];           // 8 条，port_id 1..8
+}
+
+root_type Envelope;
+file_identifier "NRLK";       // 4 字符
