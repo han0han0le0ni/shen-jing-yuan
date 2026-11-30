@@ -277,6 +277,54 @@ static void test_generation(void) {
     }
 }
 
+static void test_intent(void) {
+    NeuroPpmIntent slots[4];
+    NeuroPpmIntent out;
+    memset(slots, 0, sizeof(slots));
+
+    CHECK(neuro_ppm_intent_put(slots, 4, 7, 2, 0.75f, 100, 50) == NEURO_OK);
+    CHECK(neuro_ppm_intent_get(slots, 4, 7, 149, &out) == NEURO_OK);
+    CHECK(out.intent_id == 7 && out.type == 2 && out.created_tick == 100);
+    CHECK(out.ttl_ticks == 50 && out.confidence > 0.749f && out.confidence < 0.751f);
+    CHECK(neuro_ppm_intent_get(slots, 4, 7, 150, &out) == NEURO_E_BAD_ARG); /* 窗口右开 */
+    CHECK(neuro_ppm_intent_get(slots, 4, 7, 99, &out) == NEURO_E_BAD_ARG);  /* 时间回退 */
+    CHECK(neuro_ppm_intent_get(slots, 4, 8, 120, &out) == NEURO_E_BAD_ARG); /* 未命中 */
+
+    /* 同 id 刷新 */
+    CHECK(neuro_ppm_intent_put(slots, 4, 7, 1, 0.5f, 200, 10) == NEURO_OK);
+    CHECK(neuro_ppm_intent_get(slots, 4, 7, 205, &out) == NEURO_OK);
+    CHECK(out.type == 1 && out.created_tick == 200);
+    CHECK(neuro_ppm_intent_get(slots, 4, 7, 210, &out) == NEURO_E_BAD_ARG);
+
+    /* 一次性消费 */
+    CHECK(neuro_ppm_intent_put(slots, 4, 9, 0, 0.25f, 300, 100) == NEURO_OK);
+    CHECK(neuro_ppm_intent_consume(slots, 4, 9, 301, &out) == NEURO_OK);
+    CHECK(neuro_ppm_intent_get(slots, 4, 9, 302, &out) == NEURO_E_BAD_ARG);
+    CHECK(neuro_ppm_intent_consume(slots, 4, 9, 303, &out) == NEURO_E_BAD_ARG);
+
+    /* 容量满：不写入、不驱逐 */
+    NeuroPpmIntent small[2];
+    memset(small, 0, sizeof(small));
+    CHECK(neuro_ppm_intent_put(small, 2, 1, 0, 0.1f, 0, 100) == NEURO_OK);
+    CHECK(neuro_ppm_intent_put(small, 2, 2, 0, 0.2f, 0, 100) == NEURO_OK);
+    CHECK(neuro_ppm_intent_put(small, 2, 3, 0, 0.3f, 0, 100) == NEURO_E_BAD_ARG);
+    CHECK(small[0].intent_id == 1 && small[1].intent_id == 2);
+
+    /* 过期槽可复用 */
+    CHECK(neuro_ppm_intent_put(small, 2, 3, 0, 0.3f, 100, 100) == NEURO_OK);
+    CHECK((small[0].intent_id == 3 && small[0].valid) ||
+          (small[1].intent_id == 3 && small[1].valid));
+
+    /* 参数校验 */
+    CHECK(neuro_ppm_intent_put(NULL, 4, 1, 0, 0.0f, 0, 10) == NEURO_E_BAD_ARG);
+    CHECK(neuro_ppm_intent_put(slots, 0, 1, 0, 0.0f, 0, 10) == NEURO_E_BAD_ARG);
+    CHECK(neuro_ppm_intent_put(slots, NEURO_PPM_MAX_INTENTS + 1, 1, 0, 0.0f, 0, 10)
+          == NEURO_E_BAD_ARG);
+    CHECK(neuro_ppm_intent_get(NULL, 4, 1, 0, &out) == NEURO_E_BAD_ARG);
+    CHECK(neuro_ppm_intent_get(slots, 4, 1, 0, NULL) == NEURO_E_BAD_ARG);
+    CHECK(neuro_ppm_intent_consume(slots, 4, 1, 0, NULL) == NEURO_E_BAD_ARG);
+}
+
 int main(void) {
     printf("PPm runtime module acceptance\n");
     test_abi();
@@ -285,6 +333,7 @@ int main(void) {
     test_signatures();
     test_assoc_small();
     test_generation();
+    test_intent();
     printf("CHECKS %d FAIL %d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;
 }
