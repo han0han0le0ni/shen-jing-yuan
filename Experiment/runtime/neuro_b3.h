@@ -11,6 +11,8 @@
 
 #include <stdint.h>
 
+#include "neuro_b3_pdc.h"
+
 /* M7.2 C ABI v1：NeuroB3 保持不透明；本头只冻结编排入口与读数。
  * 下列常量是冻结配置的公共镜像，neuro_b3.c 用 _Static_assert 对齐。 */
 #define NEURO_B3_ABI_VERSION 1u
@@ -70,6 +72,12 @@ int neuro_b3_resume_state(const char *path, const char *state_path,
 /* M9.2：只读校验容器与侧车是否同代（等价于 resume 的绑定检查，不修改文件）。 */
 int neuro_b3_state_bind_check(const char *container_path,
                               const char *state_path);
+
+/* PDc 只读旁路：与 neuro_b3_run 同一流水线，额外在评估点计算 PDc 后验。
+ * shadow 路径不写容器、不改默认指标；pm 只在成功返回时填充。 */
+int neuro_b3_run_pdc_shadow(const char *path, const char *ckpt_path,
+                            int online_only, NeuroB3Metrics *m,
+                            NeuroB3PdcMetrics *pm);
 
 /* M7.2：返回 NEURO_B3_ABI_VERSION。 */
 uint32_t neuro_b3_abi_version(void);

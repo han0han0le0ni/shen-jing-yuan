@@ -54,7 +54,30 @@ _Static_assert(E_NEU == NEURO_B3_STATE_N_UNITS, "state n_units drift");
 _Static_assert(N_LAB == NEURO_B3_STATE_N_LAB, "state n_lab drift");
 _Static_assert(T_STEPS == NEURO_B3_STATE_T_STEPS, "state t_steps drift");
 
+/* PDc 只读旁路：公共头里的冻结常量必须与内部宏一致。 */
+_Static_assert(N_LAB == NEURO_B3_PDC_N_LAB, "pdc n_lab drift");
+_Static_assert(E_NEU == NEURO_B3_PDC_E_NEU, "pdc e_neu drift");
+_Static_assert(T_STEPS == NEURO_B3_PDC_T_DEC, "pdc T_dec drift");
+_Static_assert(N_LAB * E_NEU == NEURO_B3_PDC_TABLE_COUNT, "pdc table drift");
+
 uint32_t neuro_b3_abi_version(void) { return NEURO_B3_ABI_VERSION; }
+
+/* PDc 旁路以弱符号接入：默认运行体（M7.1/M7.2/M7.3 链接）不依赖
+ * neuro_b3_pdc.c；只有显式链接该模块的构建（tests/pdc_b3.c 的 E2E 模式、
+ * build_pdc_b3.ps1）才使 shadow=1 可用。shadow=0 路径不受影响。 */
+#pragma weak neuro_b3_pdc_build_table
+#pragma weak neuro_b3_pdc_counts_from_rates
+#pragma weak neuro_b3_pdc_decode
+
+/* 与 neuro_pdc_rt_argmax 同语义（严格大于才替换，平局取最小下标），
+ * 避免默认运行体引入 neuro_pdc.c 的链接依赖。 */
+static int b3_pdc_argmax(const float *p, uint32_t n) {
+    if (!p || n == 0u) return -1;
+    uint32_t best = 0;
+    for (uint32_t c = 1; c < n; c++)
+        if (p[c] > p[best]) best = c;
+    return (int)best;
+}
 
 #define IDX_INPUT 0u
 #define IDX_E     16384u
@@ -103,6 +126,14 @@ typedef struct {
 
     double  *eval_scores;   /* CALIB_TRIALS * N_LAB */
     uint8_t *eval_correct;  /* CALIB_TRIALS */
+
+    /* PDc 只读旁路（默认关闭；仅 neuro_b3_run_pdc_shadow 打开）。 */
+    uint32_t pdc_shadow;
+    NeuroPdcNeuron *pdc_table;  /* N_LAB * E_NEU */
+    uint32_t *pdc_counts;       /* E_NEU */
+    float    *pdc_conf;         /* 5 * CALIB_TRIALS（仅 calib 槽位使用） */
+    uint8_t  *pdc_ok;           /* 5 * CALIB_TRIALS */
+    NeuroB3PdcMetrics pdc_m;
 } NeuroB3;
 
 /* ------------------------------------------------------------- utilities */
@@ -651,6 +682,29 @@ static int b3_init_net(NeuroB3 *net) {
     return b3_calibrate(net);
 }
 
+/* PDc 只读旁路：准备表/计数/槽位缓存（D1/D2 的表内容在每次评估点重建）。
+ * 只在 shadow=1 时调用；失败由调用方 b3_free 清理。 */
+static int b3_pdc_attach(NeuroB3 *net) {
+    /* 弱符号：未链接 neuro_b3_pdc.c 的构建不可启用 shadow。 */
+    if (!neuro_b3_pdc_build_table || !neuro_b3_pdc_counts_from_rates ||
+        !neuro_b3_pdc_decode)
+        return NEURO_E_UNSUPPORTED;
+
+    net->pdc_table = (NeuroPdcNeuron *)malloc(
+        (size_t)NEURO_B3_PDC_TABLE_COUNT * sizeof(NeuroPdcNeuron));
+    net->pdc_counts = (uint32_t *)malloc((size_t)E_NEU * sizeof(uint32_t));
+    net->pdc_conf = (float *)malloc((size_t)5 * CALIB_TRIALS * sizeof(float));
+    net->pdc_ok = (uint8_t *)malloc((size_t)5 * CALIB_TRIALS);
+    if (!net->pdc_table || !net->pdc_counts || !net->pdc_conf || !net->pdc_ok)
+        return NEURO_E_IO;
+
+    net->pdc_m.abi_version = NEURO_B3_PDC_ABI_VERSION;
+    net->pdc_m.class_count = N_LAB;
+    net->pdc_m.table_count = NEURO_B3_PDC_TABLE_COUNT;
+    net->pdc_m.T_dec = T_STEPS;
+    return NEURO_OK;
+}
+
 static void b3_free(NeuroB3 *net) {
     free(net->utt); free(net->ctx); free(net->cues);
     csr_free(&net->csr_in); csr_free(&net->csr_ei);
@@ -659,6 +713,8 @@ static void b3_free(NeuroB3 *net) {
     free(net->ci); free(net->counts); free(net->a);
     free(net->act); free(net->act_e);
     free(net->eval_scores); free(net->eval_correct);
+    free(net->pdc_table); free(net->pdc_counts);
+    free(net->pdc_conf); free(net->pdc_ok);
     neuro_io_close(&net->map);
     memset(net, 0, sizeof(*net));
 }
@@ -772,6 +828,19 @@ static int b3_write_slots(NeuroB3 *net, NeuroB3Metrics *m) {
 
 static int b3_make_eval(NeuroB3 *net, uint32_t trials, float keep) {
     if (trials > CALIB_TRIALS) return NEURO_E_BAD_ARG;
+
+    /* PDc 旁路：每次调用占一个槽位；不影响下方既有打分与 RNG 消耗。 */
+    uint32_t slot = 0;
+    int shadow = net->pdc_shadow != 0;
+    if (shadow) {
+        /* D1/D2：评估点从当前内存 net->w 重建表（含在线/重放/idf 的最新权重）。 */
+        int rc = neuro_b3_pdc_build_table(net->w, net->pdc_table);
+        if (rc != NEURO_OK) return rc;
+        slot = net->pdc_m.calls;
+        if (slot < 5u) net->pdc_m.calls++;
+    }
+    uint32_t pdc_okn = 0;
+
     for (uint32_t t = 0; t < trials; t++) {
         uint32_t q = t % N_PAIRS;
         uint32_t target = q % N_LAB;
@@ -782,6 +851,46 @@ static int b3_make_eval(NeuroB3 *net, uint32_t trials, float keep) {
         net->eval_correct[t] =
             (uint8_t)(neuro_dec_argmax(net->eval_scores + (size_t)t * N_LAB,
                                        N_LAB) == (int)target);
+
+        if (shadow) {
+            uint32_t bad = 0;
+            int rc = neuro_b3_pdc_counts_from_rates(net->a, E_NEU,
+                                                    net->pdc_counts, &bad);
+            if (rc != NEURO_OK) return rc;
+            net->pdc_m.bad_counts += bad;
+
+            float post[N_LAB];
+            rc = neuro_b3_pdc_decode(net->pdc_table, NEURO_B3_PDC_TABLE_COUNT,
+                                     net->pdc_counts, post);
+            if (rc != NEURO_OK) return rc;
+            net->pdc_m.crc_posterior =
+                neuro_crc32(net->pdc_m.crc_posterior, post, sizeof(post));
+
+            if (slot < 5u) {
+                int ok = (b3_pdc_argmax(post, N_LAB) == (int)target);
+                pdc_okn += (uint32_t)ok;
+                if (slot == 0u || slot == 2u) {
+                    float conf = post[0];
+                    for (uint32_t c = 1; c < N_LAB; c++)
+                        if (post[c] > conf) conf = post[c];
+                    net->pdc_conf[(size_t)slot * CALIB_TRIALS + t] = conf;
+                    net->pdc_ok[(size_t)slot * CALIB_TRIALS + t] = (uint8_t)ok;
+                }
+            }
+        }
+    }
+
+    if (shadow && slot < 5u) {
+        net->pdc_m.trials[slot] = trials;
+        net->pdc_m.acc[slot] = (double)pdc_okn / (double)trials;
+        if (slot == 0u) {
+            net->pdc_m.ece_t1_pre_calib = neuro_dec_ece(
+                net->pdc_conf, net->pdc_ok, trials, 10);
+        } else if (slot == 2u) {
+            net->pdc_m.ece_t1_post_calib = neuro_dec_ece(
+                net->pdc_conf + (size_t)2 * CALIB_TRIALS,
+                net->pdc_ok + (size_t)2 * CALIB_TRIALS, trials, 10);
+        }
     }
     return NEURO_OK;
 }
@@ -1209,12 +1318,21 @@ static int b3_slots_load(NeuroB3 *net, const uint32_t **labels_out,
     return NEURO_OK;
 }
 
-int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
-                 NeuroB3Metrics *m) {
+static int b3_run_impl(const char *path, const char *ckpt_path, int online_only,
+                       uint32_t shadow, NeuroB3Metrics *m,
+                       NeuroB3PdcMetrics *pm) {
     if (!path || !m) return NEURO_E_BAD_ARG;
+    if (shadow && !pm) return NEURO_E_BAD_ARG;
     memset(m, 0, sizeof(*m));
     m->abi_version = NEURO_B3_ABI_VERSION;
     m->n_pairs = N_PAIRS;
+    if (pm) {
+        memset(pm, 0, sizeof(*pm));
+        pm->abi_version = NEURO_B3_PDC_ABI_VERSION;
+        pm->class_count = N_LAB;
+        pm->table_count = NEURO_B3_PDC_TABLE_COUNT;
+        pm->T_dec = T_STEPS;
+    }
 
     NeuroB3 net;
     int rc = b3_open(&net, path, 1);
@@ -1222,15 +1340,32 @@ int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
     rc = b3_init_net(&net);
     if (rc != NEURO_OK) { b3_free(&net); return rc; }
 
+    if (shadow) {
+        net.pdc_shadow = 1;
+        rc = b3_pdc_attach(&net);
+        if (rc != NEURO_OK) { b3_free(&net); return rc; }
+    }
+
     B3Ckpt ck;
     memset(&ck, 0, sizeof(ck));
     ck.ckpt_path = ckpt_path;
     ck.at_stage = NEURO_B3_STAGE_ONLINE;
 
     rc = b3_run_after_online(&net, path, &ck, online_only, m);
-    if (rc != NEURO_OK) { b3_free(&net); return rc; }
+    if (rc == NEURO_OK && pm) *pm = net.pdc_m;
     b3_free(&net);
-    return NEURO_OK;
+    return rc;
+}
+
+int neuro_b3_run(const char *path, const char *ckpt_path, int online_only,
+                 NeuroB3Metrics *m) {
+    return b3_run_impl(path, ckpt_path, online_only, 0, m, NULL);
+}
+
+int neuro_b3_run_pdc_shadow(const char *path, const char *ckpt_path,
+                            int online_only, NeuroB3Metrics *m,
+                            NeuroB3PdcMetrics *pm) {
+    return b3_run_impl(path, ckpt_path, online_only, 1, m, pm);
 }
 
 int neuro_b3_run_ckpt(const char *path, const char *ckpt_path,
