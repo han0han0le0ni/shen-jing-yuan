@@ -157,9 +157,12 @@ Assert ($rc -eq 0 -and @($o | Where-Object { $_ -match 'PDc runtime PASS' }).Cou
 
 Write-Host '==> Q6 change surface allowlist' -ForegroundColor Cyan
 # 已提交范围内的改动必须只落在预注册允许的文件上。
-$diffRaw = @(& git -C $Root diff --name-only main...HEAD 2>$null)
+$base = (@(& git -C $Root merge-base main HEAD 2>$null) -join '').Trim()
+Assert ($base -match '^[0-9a-f]{40}$') "cannot resolve merge-base main..HEAD: [$base]"
+$diffRaw = @(& git -C $Root diff --name-only $base HEAD 2>$null)
 $diff = @($diffRaw | ForEach-Object { $_ -split "`r?`n" } |
           Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+Assert ($diff.Count -ge 1) 'no committed changes vs main; run this on feat/pdc-b3 before merge'
 $allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*)$'
 $unexpected = @()
 foreach ($p in $diff) {
@@ -167,6 +170,7 @@ foreach ($p in $diff) {
     if ([string]::IsNullOrWhiteSpace($norm)) { continue }
     if ($norm -notmatch $allowed) { $unexpected += $norm }
 }
+Write-Host ("  merge-base = {0}" -f $base)
 Write-Host ("  committed changes = {0}, unexpected = {1}" -f $diff.Count, $unexpected.Count)
 foreach ($p in $diff) { Write-Host ("    {0}" -f $p.Trim()) }
 Assert ($unexpected.Count -eq 0) ("unexpected committed change: " + ($unexpected -join ' | '))
