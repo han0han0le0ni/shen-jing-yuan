@@ -20,6 +20,12 @@
 #define NEURO_B3_T_STEPS     40u
 #define NEURO_B3_K_WTA       410u
 
+/* PDc 读出路径开关（默认关闭）：0=rate+idf，1=PDc。
+ * 仅当编译时定义 NEURO_B3_PDC=1 时该符号存在；只增不改，ABI v1 不变。 */
+#ifndef NEURO_B3_PDC
+#define NEURO_B3_PDC 0u
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -73,6 +79,12 @@ int neuro_b3_state_bind_check(const char *container_path,
 
 /* M7.2：返回 NEURO_B3_ABI_VERSION。 */
 uint32_t neuro_b3_abi_version(void);
+
+#if NEURO_B3_PDC
+/* PDc 读出开关：0=rate+idf（默认），1=PDc；其余返回 NEURO_E_BAD_ARG。
+ * 只影响后续 run/resume 的评估/统计读出，不写容器架构参数。 */
+int neuro_b3_set_decode_mode(uint32_t mode);
+#endif
 
 #ifdef __cplusplus
 }

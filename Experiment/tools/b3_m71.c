@@ -82,6 +82,20 @@ static int has_flag(int argc, char **argv, const char *key) {
     return 0;
 }
 
+#if NEURO_B3_PDC
+/* 仅当以 -DNEURO_B3_PDC=1 构建时可用；默认关闭。 */
+static int apply_decode_arg(int argc, char **argv) {
+    const char *dec = arg_value(argc, argv, "--decode");
+    if (!dec) return NEURO_OK;
+    uint32_t mode = 2u;
+    if (strcmp(dec, "pdc") == 0) mode = 1u;
+    else if (strcmp(dec, "rate") == 0) mode = 0u;
+    int rc = neuro_b3_set_decode_mode(mode);
+    if (rc != NEURO_OK) print_error(rc);
+    return rc;
+}
+#endif
+
 static void print_metric(const char *mode, uint64_t seed, const NeuroB3Metrics *m,
                          double wall_s) {
     printf("METRIC {\"mode\":\"%s\",\"seed\":%llu,\"abi_version\":%u,"
@@ -121,10 +135,13 @@ static int cmd_build(int argc, char **argv) {
 }
 
 static int cmd_train(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: train <path> [--seed N] [--online-only] [--ckpt P]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: train <path> [--seed N] [--online-only] [--ckpt P] [--decode rate|pdc]\n"); return 2; }
     uint64_t seed = arg_seed(argc, argv);
     const char *ckpt = arg_value(argc, argv, "--ckpt");
     int online_only = has_flag(argc, argv, "--online-only");
+#if NEURO_B3_PDC
+    if (apply_decode_arg(argc, argv) != NEURO_OK) return 1;
+#endif
 
     NeuroB3Metrics m;
     double t0 = now_sec();
@@ -136,8 +153,11 @@ static int cmd_train(int argc, char **argv) {
 }
 
 static int cmd_resume(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: resume <path> [--seed N]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: resume <path> [--seed N] [--decode rate|pdc]\n"); return 2; }
     uint64_t seed = arg_seed(argc, argv);
+#if NEURO_B3_PDC
+    if (apply_decode_arg(argc, argv) != NEURO_OK) return 1;
+#endif
     NeuroB3Metrics m;
     double t0 = now_sec();
     int rc = neuro_b3_resume(argv[2], &m);

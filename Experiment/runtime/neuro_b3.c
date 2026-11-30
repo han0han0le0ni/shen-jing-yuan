@@ -16,6 +16,14 @@
 #include "neuro_prim.h"
 #include "neuro_b3_state.h"
 
+/* PDc 读出路径（默认关闭）：需同时编译 runtime/neuro_pdc.c。 */
+#ifndef NEURO_B3_PDC
+#define NEURO_B3_PDC 0u
+#endif
+#if NEURO_B3_PDC
+#include "neuro_pdc.h"
+#endif
+
 /* ----------------------------------------------------------- frozen config */
 #define D_IN      16384u
 #define K_IN      32u
@@ -55,6 +63,16 @@ _Static_assert(N_LAB == NEURO_B3_STATE_N_LAB, "state n_lab drift");
 _Static_assert(T_STEPS == NEURO_B3_STATE_T_STEPS, "state t_steps drift");
 
 uint32_t neuro_b3_abi_version(void) { return NEURO_B3_ABI_VERSION; }
+
+#if NEURO_B3_PDC
+static int g_b3_decode_mode = 0;
+
+int neuro_b3_set_decode_mode(uint32_t mode) {
+    if (mode > 1u) return NEURO_E_BAD_ARG;
+    g_b3_decode_mode = (int)mode;
+    return NEURO_OK;
+}
+#endif
 
 #define IDX_INPUT 0u
 #define IDX_E     16384u
@@ -103,6 +121,13 @@ typedef struct {
 
     double  *eval_scores;   /* CALIB_TRIALS * N_LAB */
     uint8_t *eval_correct;  /* CALIB_TRIALS */
+
+#if NEURO_B3_PDC
+    int              decode_mode;  /* 0=rate, 1=PDc */
+    NeuroPdc         pdc;
+    NeuroPdcNeuron  *pdc_table;    /* N_LAB * E_NEU */
+    uint32_t        *pdc_counts;   /* E_NEU */
+#endif
 } NeuroB3;
 
 /* ------------------------------------------------------------- utilities */
@@ -621,6 +646,19 @@ static int b3_init_net(NeuroB3 *net) {
     memcpy(net->w, rows, (size_t)N_LAB * E_NEU * sizeof(float));
     memcpy(net->idf, idf, (size_t)E_NEU * sizeof(float));
 
+#if NEURO_B3_PDC
+    net->decode_mode = g_b3_decode_mode;
+    if (net->decode_mode == 1) {
+        size_t rows_n = (size_t)N_LAB * (size_t)E_NEU;
+        net->pdc_table = (NeuroPdcNeuron *)malloc(rows_n * sizeof(NeuroPdcNeuron));
+        net->pdc_counts = (uint32_t *)malloc((size_t)E_NEU * sizeof(uint32_t));
+        if (!net->pdc_table || !net->pdc_counts) return NEURO_E_IO;
+        int rcp = neuro_pdc_rt_init(&net->pdc, net->pdc_table,
+                                    (uint32_t)rows_n, N_LAB, T_STEPS);
+        if (rcp != NEURO_OK) return rcp;
+    }
+#endif
+
     for (uint32_t k = 0; k < N_LAB; k++) {
         for (uint32_t j = 0; j < E_NEU; j++) {
             const SynapseHot *s = &syn[OFF_E_OUT + (uint64_t)k * E_NEU + j];
@@ -659,6 +697,9 @@ static void b3_free(NeuroB3 *net) {
     free(net->ci); free(net->counts); free(net->a);
     free(net->act); free(net->act_e);
     free(net->eval_scores); free(net->eval_correct);
+#if NEURO_B3_PDC
+    free(net->pdc_table); free(net->pdc_counts);
+#endif
     neuro_io_close(&net->map);
     memset(net, 0, sizeof(*net));
 }
@@ -729,6 +770,57 @@ static int b3_online(NeuroB3 *net, NeuroB3Metrics *m) {
 
 /* --------------------------------------------------------- clean / slots */
 
+#if NEURO_B3_PDC
+/* 表来源：内存权威副本 net->w（与块 7 同源），行归一化后按
+ * weight = w[k][j] / (||w[k]|| * T_STEPS) 展开；baseline=0（无自发放电）。
+ * 计数由 a[j] = counts[j]/T_STEPS 精确还原，见预注册 §2。 */
+static void b3_pdc_sync_table(NeuroB3 *net) {
+    uint32_t idx = 0;
+    for (uint32_t k = 0; k < N_LAB; k++) {
+        const float *row = net->w + (size_t)k * E_NEU;
+        double n2 = 0.0;
+        for (uint32_t j = 0; j < E_NEU; j++) {
+            double x = (double)row[j];
+            n2 += x * x;
+        }
+        double nrm = sqrt(n2);
+        if (nrm < 1e-8) nrm = 1e-8;
+        float scale = (float)(1.0 / (nrm * (double)T_STEPS));
+        for (uint32_t j = 0; j < E_NEU; j++) {
+            NeuroPdcNeuron *r = &net->pdc_table[idx++];
+            r->neuron = j;
+            r->class_id = k;
+            r->weight = row[j] * scale;
+            r->baseline = 0.0f;
+        }
+    }
+}
+
+/* 开关关闭时本函数退化为 rate 读出，行为与改动前一致。 */
+static int b3_readout_scores(NeuroB3 *net, const float *a, double *score) {
+    if (!net->decode_mode)
+        return neuro_dec_score(net->w, N_LAB, E_NEU, a, score);
+
+    for (uint32_t j = 0; j < E_NEU; j++) {
+        float c = a[j] * (float)T_STEPS + 0.5f;
+        net->pdc_counts[j] = (uint32_t)(c > 0.0f ? c : 0.0f);
+    }
+    b3_pdc_sync_table(net);
+
+    float posterior[NEURO_PDC_MAX_CLASSES];
+    int rc = neuro_pdc_rt_decode_counts(&net->pdc, net->pdc_counts, posterior);
+    if (rc != NEURO_OK) return rc;
+    for (uint32_t k = 0; k < N_LAB; k++) {
+        double p = (double)posterior[k];
+        score[k] = log(p > 1e-30 ? p : 1e-30);
+    }
+    return NEURO_OK;
+}
+#else
+#define b3_readout_scores(net, a, score) \
+    neuro_dec_score((net)->w, N_LAB, E_NEU, (a), (score))
+#endif
+
 static void b3_clean_stats(NeuroB3 *net, const float *codes,
                            const uint32_t *labels, double *acc_out,
                            double *mean_rate_out, double *active_out) {
@@ -738,7 +830,7 @@ static void b3_clean_stats(NeuroB3 *net, const float *codes,
     uint64_t active = 0;
     for (uint32_t q = 0; q < N_PAIRS; q++) {
         const float *a = codes + (size_t)q * E_NEU;
-        neuro_dec_score(net->w, N_LAB, E_NEU, a, score);
+        b3_readout_scores(net, a, score);
         if ((uint32_t)neuro_dec_argmax(score, N_LAB) == labels[q]) correct++;
         for (uint32_t j = 0; j < E_NEU; j++) {
             sum_rate += (double)a[j];
@@ -777,8 +869,7 @@ static int b3_make_eval(NeuroB3 *net, uint32_t trials, float keep) {
         uint32_t target = q % N_LAB;
         b3_dropout(net->cues + (size_t)q * D_IN, keep, &net->st_eval, net->x);
         b3_encode(net, net->x, net->a);
-        neuro_dec_score(net->w, N_LAB, E_NEU, net->a,
-                        net->eval_scores + (size_t)t * N_LAB);
+        b3_readout_scores(net, net->a, net->eval_scores + (size_t)t * N_LAB);
         net->eval_correct[t] =
             (uint8_t)(neuro_dec_argmax(net->eval_scores + (size_t)t * N_LAB,
                                        N_LAB) == (int)target);
