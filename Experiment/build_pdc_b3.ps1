@@ -54,6 +54,42 @@ foreach ($k in $frozen.Keys) {
     Write-Host ("  {0}  {1}" -f $h.Substring(0,16), $k)
 }
 
+Write-Host '==> Q6 change surface allowlist (checked before any build/run)' -ForegroundColor Cyan
+# 已提交范围内的改动必须只落在预注册允许的文件上。
+$base = (@(& git -C $Root merge-base main HEAD 2>$null) -join '').Trim()
+Assert ($base -match '^[0-9a-f]{40}$') "cannot resolve merge-base main..HEAD: [$base]"
+$diffRaw = @(& git -C $Root diff --name-only $base HEAD 2>$null)
+$diff = @($diffRaw | ForEach-Object { $_ -split "`r?`n" } |
+          Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+Assert ($diff.Count -ge 1) 'no committed changes vs main; run this on feat/pdc-b3 before merge'
+$allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*)$'
+$unexpected = @()
+foreach ($p in $diff) {
+    $norm = ($p.Trim() -replace '\\','/')
+    if ([string]::IsNullOrWhiteSpace($norm)) { continue }
+    if ($norm -notmatch $allowed) { $unexpected += $norm }
+}
+Write-Host ("  merge-base = {0}" -f $base)
+Write-Host ("  committed changes = {0}, unexpected = {1}" -f $diff.Count, $unexpected.Count)
+foreach ($p in $diff) { Write-Host ("    {0}" -f $p.Trim()) }
+Assert ($unexpected.Count -eq 0) ("unexpected committed change: " + ($unexpected -join ' | '))
+
+# 工作区在 core/runtime/tests 下除允许文件外不得有改动或新增。
+$scopedRaw = @(& git -C $Root status --porcelain -- core runtime tests ref/b3/spiking_dialogue.py brain_b2 host_b2 2>$null)
+$scoped = @($scopedRaw | ForEach-Object { $_ -split "`r?`n" } |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$scopedBad = @()
+foreach ($line in $scoped) {
+    $norm = ($line.Trim() -replace '\\','/')
+    if ([string]::IsNullOrWhiteSpace($norm)) { continue }
+    if ($norm -match ' (.+/)?runtime/neuro_b3\.(c|h)$') { continue }
+    if ($norm -match ' (.+/)?runtime/neuro_b3_pdc\.(c|h)$') { continue }
+    if ($norm -match ' (.+/)?tests/pdc_b3\.c$') { continue }
+    $scopedBad += $norm
+}
+Write-Host ("  scoped status lines = {0}, unexpected = {1}" -f $scoped.Count, $scopedBad.Count)
+Assert ($scopedBad.Count -eq 0) ("unexpected working-tree change: " + ($scopedBad -join ' | '))
+
 Write-Host '==> Q2/Q3/Q4 unit test (standalone link)' -ForegroundColor Cyan
 $unitExe = Join-Path $Work 'pdc_b3_unit.exe'
 Invoke-Gcc @('-O2','-Wall','-Wextra','-std=c11','-I',$Core,'-I',$Rt,
@@ -154,42 +190,6 @@ $o = @(& powershell -ExecutionPolicy Bypass -File (Join-Path $Root 'build_pdc.ps
 $rc = $LASTEXITCODE
 $o | Select-Object -Last 12 | ForEach-Object { Write-Host "  $_" }
 Assert ($rc -eq 0 -and @($o | Where-Object { $_ -match 'PDc runtime PASS' }).Count -ge 1) 'build_pdc.ps1 failed'
-
-Write-Host '==> Q6 change surface allowlist' -ForegroundColor Cyan
-# 已提交范围内的改动必须只落在预注册允许的文件上。
-$base = (@(& git -C $Root merge-base main HEAD 2>$null) -join '').Trim()
-Assert ($base -match '^[0-9a-f]{40}$') "cannot resolve merge-base main..HEAD: [$base]"
-$diffRaw = @(& git -C $Root diff --name-only $base HEAD 2>$null)
-$diff = @($diffRaw | ForEach-Object { $_ -split "`r?`n" } |
-          Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-Assert ($diff.Count -ge 1) 'no committed changes vs main; run this on feat/pdc-b3 before merge'
-$allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*)$'
-$unexpected = @()
-foreach ($p in $diff) {
-    $norm = ($p.Trim() -replace '\\','/')
-    if ([string]::IsNullOrWhiteSpace($norm)) { continue }
-    if ($norm -notmatch $allowed) { $unexpected += $norm }
-}
-Write-Host ("  merge-base = {0}" -f $base)
-Write-Host ("  committed changes = {0}, unexpected = {1}" -f $diff.Count, $unexpected.Count)
-foreach ($p in $diff) { Write-Host ("    {0}" -f $p.Trim()) }
-Assert ($unexpected.Count -eq 0) ("unexpected committed change: " + ($unexpected -join ' | '))
-
-# 工作区在 core/runtime/tests 下除允许文件外不得有改动或新增。
-$scopedRaw = @(& git -C $Root status --porcelain -- core runtime tests ref/b3/spiking_dialogue.py brain_b2 host_b2 2>$null)
-$scoped = @($scopedRaw | ForEach-Object { $_ -split "`r?`n" } |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-$scopedBad = @()
-foreach ($line in $scoped) {
-    $norm = ($line.Trim() -replace '\\','/')
-    if ([string]::IsNullOrWhiteSpace($norm)) { continue }
-    if ($norm -match ' (.+/)?runtime/neuro_b3\.(c|h)$') { continue }
-    if ($norm -match ' (.+/)?runtime/neuro_b3_pdc\.(c|h)$') { continue }
-    if ($norm -match ' (.+/)?tests/pdc_b3\.c$') { continue }
-    $scopedBad += $norm
-}
-Write-Host ("  scoped status lines = {0}, unexpected = {1}" -f $scoped.Count, $scopedBad.Count)
-Assert ($scopedBad.Count -eq 0) ("unexpected working-tree change: " + ($scopedBad -join ' | '))
 
 Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue
 Write-Host ''
