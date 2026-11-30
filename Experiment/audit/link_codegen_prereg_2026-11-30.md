@@ -18,8 +18,8 @@
 |---|---|
 | `flatc` | winget `Google.flatbuffers` 25.12.19（构建时记录 `flatc --version`） |
 | Python | 3.13.14 + `flatbuffers` 25.12.19（仅测试侧运行时） |
-| 生成目录 | `%TEMP%` 下临时目录，**不入库**（避免把生成代码当源码） |
-| 入库产物 | `tests/link/link_check.py`（参考校验器）、`tests/link/test_link_contract.py`、`build_link.ps1` |
+| 生成目录 | `tests/link/gen/`（**生成物入库**，见补充 1） |
+| 入库产物 | `tests/link/gen/**`、`tests/link/link_check.py`（参考校验器）、`tests/link/test_link_contract.py`、`build_link.ps1` |
 | 报告 | `audit/link_codegen_report_2026-11-30.md` |
 
 `tests/link/link_check.py` 是**测试侧参考实现**，只用于证明契约可校验，不是生产运行时；
@@ -53,5 +53,12 @@
 ```
 powershell -ExecutionPolicy Bypass -File build_link.ps1
 ```
+
+## 补充 1（生成物入库，2026-11-30）
+
+`audit/collab_plan_2026-11-30.md` §3 对 `feat/link-codegen` 的合并闸门要求「生成物入库」。
+据此调整：`flatc --python -o tests/link/gen spec/link.fbs` 的 21 个文件入库；
+`build_link.ps1` 每次先在临时目录重新生成，再与入库文件逐文件 SHA-256 比对（L0），
+不一致即失败。测试仍从临时目录导入，避免运行期污染入库生成物。
 
 *本文件只定义 codegen 与校验口径，不改任何既有判据、阈值与容器格式。*

@@ -33,6 +33,24 @@ Assert (Test-Path $envFile) 'Envelope.py not generated'
 Assert (Test-Path (Join-Path $Work 'neuro\link\PortCatalog.py')) 'PortCatalog.py not generated'
 Write-Host '  generated neuro/link/*.py'
 
+Write-Host '==> L0 committed bindings match flatc output' -ForegroundColor Cyan
+$Gen = Join-Path $Tests 'gen'
+Assert (Test-Path $Gen) 'missing committed bindings: tests/link/gen'
+$workMap = @{}
+Get-ChildItem $Work -Recurse -File | ForEach-Object {
+    $workMap[$_.FullName.Substring($Work.Length).TrimStart('\')] = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash
+}
+$genMap = @{}
+Get-ChildItem $Gen -Recurse -File | ForEach-Object {
+    $genMap[$_.FullName.Substring($Gen.Length).TrimStart('\')] = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash
+}
+$missing = @($workMap.Keys | Where-Object { -not $genMap.ContainsKey($_) })
+$extra   = @($genMap.Keys | Where-Object { -not $workMap.ContainsKey($_) })
+$diff    = @($workMap.Keys | Where-Object { $genMap.ContainsKey($_) -and $workMap[$_] -ne $genMap[$_] })
+Write-Host ("  generated={0} committed={1} missing={2} extra={3} diff={4}" -f `
+    $workMap.Count, $genMap.Count, $missing.Count, $extra.Count, $diff.Count)
+Assert (($missing.Count + $extra.Count + $diff.Count) -eq 0) 'committed bindings out of sync with flatc output'
+
 Write-Host '==> L2-L8 contract tests' -ForegroundColor Cyan
 $env:LINK_GEN = $Work
 $env:PYTHONDONTWRITEBYTECODE = '1'
