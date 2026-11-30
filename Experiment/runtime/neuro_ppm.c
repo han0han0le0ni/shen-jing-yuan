@@ -175,3 +175,68 @@ int neuro_ppm_generate(const NeuroPpmGraph *g, const NeuroPpmSignatures *s,
     *chain_len = n;
     return NEURO_OK;
 }
+
+/* --------------------------------------------------------- 意图缓冲 */
+
+static int intent_expired(const NeuroPpmIntent *s, uint64_t now_tick) {
+    if (!s->valid) return 1;
+    if (now_tick < s->created_tick) return 1;   /* 时间回退按未命中处理 */
+    return (now_tick - s->created_tick) >= s->ttl_ticks;
+}
+
+int neuro_ppm_intent_put(NeuroPpmIntent *slots, uint32_t cap,
+                         uint64_t intent_id, uint32_t type, float confidence,
+                         uint64_t now_tick, uint64_t ttl_ticks) {
+    if (!slots || cap == 0 || cap > NEURO_PPM_MAX_INTENTS) return NEURO_E_BAD_ARG;
+
+    int32_t slot = -1;
+    for (uint32_t i = 0; i < cap; i++) {
+        if (slots[i].valid && slots[i].intent_id == intent_id) { slot = (int32_t)i; break; }
+    }
+    if (slot < 0) {
+        for (uint32_t i = 0; i < cap; i++) {
+            if (!slots[i].valid || intent_expired(&slots[i], now_tick)) {
+                slot = (int32_t)i;
+                break;
+            }
+        }
+    }
+    if (slot < 0) return NEURO_E_BAD_ARG;   /* 满：不写入、不驱逐 */
+
+    slots[slot].intent_id = intent_id;
+    slots[slot].type = type;
+    slots[slot].confidence = confidence;
+    slots[slot].created_tick = now_tick;
+    slots[slot].ttl_ticks = ttl_ticks;
+    slots[slot].valid = 1;
+    return NEURO_OK;
+}
+
+int neuro_ppm_intent_get(const NeuroPpmIntent *slots, uint32_t cap,
+                         uint64_t intent_id, uint64_t now_tick,
+                         NeuroPpmIntent *out) {
+    if (!slots || !out || cap == 0 || cap > NEURO_PPM_MAX_INTENTS)
+        return NEURO_E_BAD_ARG;
+    for (uint32_t i = 0; i < cap; i++) {
+        if (!slots[i].valid || slots[i].intent_id != intent_id) continue;
+        if (intent_expired(&slots[i], now_tick)) return NEURO_E_BAD_ARG;
+        *out = slots[i];
+        return NEURO_OK;
+    }
+    return NEURO_E_BAD_ARG;
+}
+
+int neuro_ppm_intent_consume(NeuroPpmIntent *slots, uint32_t cap,
+                             uint64_t intent_id, uint64_t now_tick,
+                             NeuroPpmIntent *out) {
+    if (!slots || !out || cap == 0 || cap > NEURO_PPM_MAX_INTENTS)
+        return NEURO_E_BAD_ARG;
+    for (uint32_t i = 0; i < cap; i++) {
+        if (!slots[i].valid || slots[i].intent_id != intent_id) continue;
+        if (intent_expired(&slots[i], now_tick)) return NEURO_E_BAD_ARG;
+        *out = slots[i];
+        slots[i].valid = 0;
+        return NEURO_OK;
+    }
+    return NEURO_E_BAD_ARG;
+}

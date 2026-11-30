@@ -21,6 +21,7 @@
 #define NEURO_PPM_MAX_PRIMITIVES 64u
 #define NEURO_PPM_MAX_STATES 32u
 #define NEURO_PPM_MAX_CHAIN 64u
+#define NEURO_PPM_MAX_INTENTS 32u
 
 #ifdef __cplusplus
 extern "C" {
@@ -82,6 +83,38 @@ int neuro_ppm_generate(const NeuroPpmGraph *g, const NeuroPpmSignatures *s,
 
 /* 返回 NEURO_PPM_ABI_VERSION。 */
 uint32_t neuro_ppm_abi_version(void);
+
+/* ---------------- 意图缓冲（Link 契约 v1：PROPOSE/EXECUTE 的 id 承载） ----------------
+ * 规则只取自 spec/link_contract_v1.md：
+ *   - PROPOSE 写意图，EXECUTE 按 intent_id 读取；id 不存在或已超时 → 端口层 E_NO_INTENT；
+ *   - 时间窗长度契约未定，由调用方给 ttl_ticks；本模块不设默认值；
+ *   - 容量由调用方给出；满时不写入、不驱逐（由调用方决定策略）。
+ * 模块层用 NEURO_E_BAD_ARG 表示「未命中/已过期/参数非法」，端口层按契约映射为 E_NO_INTENT。
+ */
+typedef struct {
+    uint64_t intent_id;
+    uint32_t type;          /* ProposeType，由端口层校验 */
+    float    confidence;    /* 最高后验 */
+    uint64_t created_tick;
+    uint64_t ttl_ticks;     /* 窗口 [created, created+ttl_ticks) */
+    uint8_t  valid;
+} NeuroPpmIntent;
+_Static_assert(sizeof(NeuroPpmIntent) == 40, "NeuroPpmIntent size");
+
+/* 写入/刷新意图（同 id 覆盖；否则占用空槽或已过期槽；满则失败且不修改）。 */
+int neuro_ppm_intent_put(NeuroPpmIntent *slots, uint32_t cap,
+                         uint64_t intent_id, uint32_t type, float confidence,
+                         uint64_t now_tick, uint64_t ttl_ticks);
+
+/* 读取未过期意图；命中返回 NEURO_OK，未命中/过期/参数非法返回 NEURO_E_BAD_ARG。 */
+int neuro_ppm_intent_get(const NeuroPpmIntent *slots, uint32_t cap,
+                         uint64_t intent_id, uint64_t now_tick,
+                         NeuroPpmIntent *out);
+
+/* 读取并置为无效（一次性消费）；返回码同 get。 */
+int neuro_ppm_intent_consume(NeuroPpmIntent *slots, uint32_t cap,
+                             uint64_t intent_id, uint64_t now_tick,
+                             NeuroPpmIntent *out);
 
 #ifdef __cplusplus
 }

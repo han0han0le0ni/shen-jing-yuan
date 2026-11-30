@@ -93,4 +93,31 @@ powershell -ExecutionPolicy Bypass -File build_ppm.ps1
 powershell -ExecutionPolicy Bypass -File build_pdc.ps1
 ```
 
-*本文件只定义 PPm 运行时化口径与验收项，不改任何既有判据、阈值与容器格式。*
+## 补充 1（意图缓冲实现，2026-11-30）
+
+R8 原文按「无冻结细则」不实现；复核 `spec/link_contract_v1.md` 后确认存在足够依据，按原文补实现：
+
+| 规则 | 依据 |
+|---|---|
+| PROPOSE 写意图、EXECUTE 按 `intent_id` 读 | 契约 §1 端口 3/4 与 `BrainOutPropose/BrainInExecute` 字段 |
+| id 不存在或已超时 → `E_NO_INTENT` | 契约 §4 |
+| 时间窗长度由调用方给 `ttl_ticks` | 契约未定具体数值，模块不设默认值 |
+| 容量由调用方给；满时**不写入、不驱逐** | 契约未定驱逐策略，模块不发明 |
+| 一次性消费 `consume` 与只读 `get` 并存 | 契约未规定 EXECUTE 是否可重读，调用方选择 |
+| 睡眠态 `E_SLEEPING` 不进入模块 | 契约 §4 明确为端口层语义 |
+
+新增接口：`neuro_ppm_intent_put/get/consume`；`NeuroPpmIntent` 40 B；
+窗口 `[created, created+ttl)`；时间回退按未命中；模块层未命中返回 `NEURO_E_BAD_ARG`，
+由端口层按契约映射为 `E_NO_INTENT`。
+
+验收补充：
+
+| 编号 | 项 | 通过口径 |
+|---|---|---|
+| I1 | 存取往返 | 字段逐项一致；右开窗口边界（`now=created+ttl-1` 命中、`+ttl` 未命中） |
+| I2 | 刷新与过期 | 同 id 覆盖；过期槽可复用；时间回退未命中 |
+| I3 | 容量 | 满时第三次写入失败，前两条不被修改；不驱逐 |
+| I4 | 消费 | `consume` 后 `get` 未命中；重复 `consume` 失败 |
+| I5 | 参数 | NULL/容量 0/超上限均 `NEURO_E_BAD_ARG` |
+
+*本补充只新增意图缓冲实现与验收，不改任何既有判据、阈值与容器格式。*
