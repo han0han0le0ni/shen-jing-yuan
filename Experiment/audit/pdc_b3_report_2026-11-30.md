@@ -53,7 +53,7 @@ PDc 已按**编译期开关**接入 `runtime/neuro_b3.c` 的评估/统计读出�
 | `runtime/neuro_b3.c` | 58,774 | `5875E05F05A69C61` |
 | `runtime/neuro_b3.h` | 3,899 | `5C8A0F697BC65A3E` |
 | `tools/b3_m71.c` | 11,270 | `E5B4625A082C5412` |
-| `build_pdc_b3.ps1` | 4,339 | `5E63543C3FEED833` |
+| `build_pdc_b3.ps1` | 4,550 | `3A7B8CD7E819042E` |
 
 ## 5. 复现
 

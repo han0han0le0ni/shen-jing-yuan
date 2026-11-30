@@ -31,7 +31,7 @@ Python 绑定；8 个端口消息体往返、版本门控、权限矩阵、`E_SL
 |---|---|---|
 | `tests/link/link_check.py` | 5,108 | `E21BCF2EB2196CCC` |
 | `tests/link/test_link_contract.py` | 13,449 | `7A7A9B4C4257592B` |
-| `build_link.ps1` | 2,589 | `00AD6D909461C9B3` |
+| `build_link.ps1` | 2,679 | `7771ADE62ED1CD96` |
 
 生成绑定不落库：每次由 `build_link.ps1` 在 `%TEMP%` 重新生成，避免把生成代码当源码。
 

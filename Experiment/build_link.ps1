@@ -35,6 +35,7 @@ Write-Host '  generated neuro/link/*.py'
 
 Write-Host '==> L2-L8 contract tests' -ForegroundColor Cyan
 $env:LINK_GEN = $Work
+$env:PYTHONDONTWRITEBYTECODE = '1'
 $out = @(& $py (Join-Path $Tests 'test_link_contract.py') 2>&1)
 $code = $LASTEXITCODE
 $out | ForEach-Object { Write-Host "  $_" }

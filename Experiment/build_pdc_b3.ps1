@@ -41,8 +41,12 @@ Write-Host '==> invalid decode mode rejected' -ForegroundColor Cyan
 $probe = Join-Path $Work 'probe.neuro'
 & $exe build $probe 2001 | Out-Null
 Assert ($LASTEXITCODE -eq 0) 'container build failed'
+$badCode = 0
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 $bad = @(& $exe train $probe --decode bogus 2>&1)
 $badCode = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
 $bad | ForEach-Object { Write-Host "  $_" }
 Assert ($badCode -ne 0) 'invalid decode mode was accepted'
 Assert (@($bad | Where-Object { $_ -match 'ERROR -1' }).Count -ge 1) 'expected NEURO_E_BAD_ARG (-1)'
