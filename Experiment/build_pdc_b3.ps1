@@ -1,4 +1,4 @@
-# PDc 接入 B3 只读旁路：编译、单测（Q2/Q3/Q4）、端到端（Q1/Q5）、回归（Q6）。
+﻿# PDc 接入 B3 只读旁路：编译、单测（Q2/Q3/Q4）、端到端（Q1/Q5）、回归（Q6）。
 # 用法：powershell -ExecutionPolicy Bypass -File build_pdc_b3.ps1
 # 预注册：audit/pdc_b3_prereg_2026-11-30.md
 #
@@ -56,11 +56,10 @@ foreach ($k in $frozen.Keys) {
 
 Write-Host '==> Q6 change surface allowlist (checked before any build/run)' -ForegroundColor Cyan
 # 已提交范围内的改动必须只落在预注册允许的文件上。
-$base = (@(& git -C $Root merge-base main HEAD 2>$null) -join '').Trim()
-Assert ($base -match '^[0-9a-f]{40}$') "cannot resolve merge-base main..HEAD: [$base]"
-$diffRaw = @(& git -C $Root diff --name-only $base HEAD 2>$null)
-$diff = @($diffRaw | ForEach-Object { $_ -split "`r?`n" } |
-          Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$base = (& git -C $Root merge-base main HEAD | Out-String).Trim()
+Assert ($base -match '^[0-9a-f]{40}$') ("cannot resolve merge-base main..HEAD: root=[{0}] exit={1} base=[{2}]" -f $Root, $LASTEXITCODE, $base)
+$diffText = (& git -C $Root diff --name-only $base HEAD | Out-String)
+$diff = @($diffText -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 Assert ($diff.Count -ge 1) 'no committed changes vs main; run this on feat/pdc-b3 before merge'
 $allowed = '^(Experiment/)?(runtime/neuro_b3\.(c|h)|runtime/neuro_b3_pdc\.(c|h)|tests/pdc_b3\.c|build_pdc_b3\.ps1|audit/pdc_b3_.*)$'
 $unexpected = @()
@@ -75,9 +74,8 @@ foreach ($p in $diff) { Write-Host ("    {0}" -f $p.Trim()) }
 Assert ($unexpected.Count -eq 0) ("unexpected committed change: " + ($unexpected -join ' | '))
 
 # 工作区在 core/runtime/tests 下除允许文件外不得有改动或新增。
-$scopedRaw = @(& git -C $Root status --porcelain -- core runtime tests ref/b3/spiking_dialogue.py brain_b2 host_b2 2>$null)
-$scoped = @($scopedRaw | ForEach-Object { $_ -split "`r?`n" } |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$scopedText = (& git -C $Root status --porcelain -- core runtime tests ref/b3/spiking_dialogue.py brain_b2 host_b2 | Out-String)
+$scoped = @($scopedText -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 $scopedBad = @()
 foreach ($line in $scoped) {
     $norm = ($line.Trim() -replace '\\','/')
