@@ -34,8 +34,8 @@ Assert (Test-Path (Join-Path $Work 'neuro\link\PortCatalog.py')) 'PortCatalog.py
 Write-Host '  generated neuro/link/*.py'
 
 Write-Host '==> L0 committed bindings match flatc output' -ForegroundColor Cyan
-$Gen = Join-Path $Tests 'gen'
-Assert (Test-Path $Gen) 'missing committed bindings: tests/link/gen'
+$Gen = Join-Path $Root 'tools\link_runtime\gen'
+Assert (Test-Path $Gen) 'missing committed bindings: tools/link_runtime/gen'
 $workMap = @{}
 Get-ChildItem $Work -Recurse -File | ForEach-Object {
     $workMap[$_.FullName.Substring($Work.Length).TrimStart('\')] = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash
@@ -60,6 +60,14 @@ $out | ForEach-Object { Write-Host "  $_" }
 Assert ($code -eq 0) "link contract tests failed (exit=$code)"
 $summary = @($out | Where-Object { $_ -match '^CHECKS \d+ FAIL 0$' })
 Assert ($summary.Count -eq 1) 'link tests did not report CHECKS n FAIL 0'
+
+Write-Host '==> R1-R8 runtime semantics' -ForegroundColor Cyan
+$out2 = @(& $py (Join-Path $Tests 'test_link_runtime.py') 2>&1)
+$code2 = $LASTEXITCODE
+$out2 | ForEach-Object { Write-Host "  $_" }
+Assert ($code2 -eq 0) "link runtime tests failed (exit=$code2)"
+$summary2 = @($out2 | Where-Object { $_ -match '^CHECKS \d+ FAIL 0$' })
+Assert ($summary2.Count -eq 1) 'runtime tests did not report CHECKS n FAIL 0'
 
 Write-Host '==> boundary (core runtime ref untouched)' -ForegroundColor DarkGray
 $git = (Get-Command git -ErrorAction SilentlyContinue | Select-Object -First 1).Source

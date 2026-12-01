@@ -16,7 +16,7 @@ Python 绑定；8 个端口消息体往返、版本门控、权限矩阵、`E_SL
 
 | 编号 | 项 | 实测 |
 |---|---|---|
-| L0 | 生成物入库 | `tests/link/gen/` 共 21 个文件；构建时临时重新生成并逐文件 SHA-256 比对，`missing=0 extra=0 diff=0` |
+| L0 | 生成物入库 | `tools/link_runtime/gen/` 共 21 个文件；构建时临时重新生成并逐文件 SHA-256 比对，`missing=0 extra=0 diff=0` |
 | L1 | schema 编译 | `flatc --python spec/link.fbs` 退出码 0；生成 `neuro/link/{Envelope,PortPayload,PortCatalog,...}.py`；`NRLK` 标识可识别 |
 | L2 | 8 端口往返 | BrainIn / BrainInModulation / BrainOutPropose / BrainInExecute / BrainHealth / BrainRepair / BrainSleep / CapsQuota 字段逐一相等（含 `m_er` 向量） |
 | L3 | 版本门控 | `1` → `E_OK`；`>1` → `E_FORMAT_TOO_NEW`；`0` → `E_BAD_ARG`；缓冲区内的 `schema_version=2` 同样被拒绝，无降级解析 |
@@ -32,11 +32,12 @@ Python 绑定；8 个端口消息体往返、版本门控、权限矩阵、`E_SL
 |---|---|---|
 | `tests/link/link_check.py` | 5,108 | `E21BCF2EB2196CCC` |
 | `tests/link/test_link_contract.py` | 13,449 | `7A7A9B4C4257592B` |
-| `build_link.ps1` | 3,776 | `185907161D844CE4` |
-| `tests/link/gen/**` | 21 个文件 | 逐文件比对由 L0 负责 |
+| `build_link.ps1` | 4,220 | `29A12023FE929688` |
+| `tools/link_runtime/gen/**` | 21 个文件 | 逐文件比对由 L0 负责 |
 
 生成物已按 `collab_plan_2026-11-30.md` §3 入库；L0 保证入库文件与 `flatc 25.12.19` 输出一致。
-测试仍从临时目录导入，运行期不修改入库生成物。
+生成目录在 Link 运行时任务中从 `tests/link/gen` 迁移到 `tools/link_runtime/gen`，见
+`audit/link_runtime_report_2026-12-01.md`。测试仍从临时目录导入，运行期不修改入库生成物。
 
 ## 4. 复现
 
